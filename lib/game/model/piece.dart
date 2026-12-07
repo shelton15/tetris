@@ -43,9 +43,11 @@ enum PieceType {
 class ActivePiece {
   const ActivePiece(this.type, {required this.row, required this.col, this.rotation = 0});
 
-  /// Spawns centred horizontally at the top of a board [boardWidth] wide.
-  factory ActivePiece.spawn(PieceType type, int boardWidth) =>
-      ActivePiece(type, row: 0, col: (boardWidth - type.boxSize) ~/ 2);
+  /// Spawns centred horizontally at the top of a board [boardWidth] wide,
+  /// turned to [rotation]. The box stays where an unturned piece's would, so
+  /// a piece dealt turned looks exactly like one the player turned.
+  factory ActivePiece.spawn(PieceType type, int boardWidth, {int rotation = 0}) =>
+      ActivePiece(type, row: 0, col: (boardWidth - type.boxSize) ~/ 2, rotation: rotation);
 
   final PieceType type;
   final int row;

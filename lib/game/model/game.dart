@@ -12,6 +12,7 @@ class GameState {
     required this.board,
     required this.active,
     required this.next,
+    this.nextRotation = 0,
     this.score = 0,
     this.lines = 0,
     this.status = GameStatus.playing,
@@ -26,6 +27,9 @@ class GameState {
   final List<int> clearedRows;
   final ActivePiece active;
   final PieceType next;
+
+  /// How [next] will be turned when it appears (0–3, clockwise).
+  final int nextRotation;
   final int score;
   final int lines;
   final GameStatus status;
@@ -52,6 +56,7 @@ class GameState {
     Board? board,
     ActivePiece? active,
     PieceType? next,
+    int? nextRotation,
     int? score,
     int? lines,
     GameStatus? status,
@@ -59,6 +64,7 @@ class GameState {
     board: board ?? this.board,
     active: active ?? this.active,
     next: next ?? this.next,
+    nextRotation: nextRotation ?? this.nextRotation,
     score: score ?? this.score,
     lines: lines ?? this.lines,
     status: status ?? this.status,
@@ -68,8 +74,13 @@ class GameState {
 /// The rules. Each action takes a state and returns the next one; actions
 /// on a game that is not [GameStatus.playing] return the state unchanged.
 class Game {
-  Game({Random? random}) : _bag = PieceBag(random);
+  /// [random] decides both the shape order and each piece's starting turn;
+  /// pass a seeded one for a repeatable game.
+  Game({Random? random}) : this._(random ?? Random());
 
+  Game._(this._random) : _bag = PieceBag(_random);
+
+  final Random _random;
   final PieceBag _bag;
 
   /// Points for clearing 1–4 rows at once, multiplied by the level.
@@ -80,8 +91,16 @@ class Game {
 
   GameState start({int width = 10, int height = 20}) {
     final board = Board.empty(width: width, height: height);
-    return GameState(board: board, active: ActivePiece.spawn(_bag.next(), width), next: _bag.next());
+    return GameState(
+      board: board,
+      active: ActivePiece.spawn(_bag.next(), width, rotation: _randomTurn()),
+      next: _bag.next(),
+      nextRotation: _randomTurn(),
+    );
   }
+
+  /// Each piece is dealt in one of its four orientations, chosen at random.
+  int _randomTurn() => _random.nextInt(4);
 
   GameState moveLeft(GameState s) => _shift(s, -1);
   GameState moveRight(GameState s) => _shift(s, 1);
@@ -134,11 +153,12 @@ class Game {
   GameState lock(GameState s) {
     if (s.status != GameStatus.playing) return s;
     final (:board, :rows) = s.board.lock(s.active).clearFullRows();
-    final spawned = ActivePiece.spawn(s.next, board.width);
+    final spawned = ActivePiece.spawn(s.next, board.width, rotation: s.nextRotation);
     return GameState(
       board: board,
       active: spawned,
       next: _bag.next(),
+      nextRotation: _randomTurn(),
       score: s.score + lineScores[rows.length] * s.level,
       lines: s.lines + rows.length,
       clearedRows: rows,

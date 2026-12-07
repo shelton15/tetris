@@ -147,20 +147,22 @@ class BoardPainter extends CustomPainter {
       old.showGhost != showGhost;
 }
 
-/// The small preview of the next shape, centred in a 4×2 box.
+/// The small preview of the next shape, turned the way it will appear and
+/// centred in a 4×2 box; upright shapes scale down to fit its height.
 class NextPiecePainter extends CustomPainter {
-  const NextPiecePainter(this.type);
+  const NextPiecePainter(this.type, [this.rotation = 0]);
 
   final PieceType type;
+  final int rotation;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final cells = type.cells(0);
+    final cells = type.cells(rotation);
     final minRow = cells.map((c) => c.row).reduce(math.min);
     final minCol = cells.map((c) => c.col).reduce(math.min);
     final rows = cells.map((c) => c.row).reduce(math.max) - minRow + 1;
     final cols = cells.map((c) => c.col).reduce(math.max) - minCol + 1;
-    final cell = math.min(size.width / 4, size.height / 2);
+    final cell = math.min(size.width / math.max(4, cols), size.height / math.max(2, rows));
     final origin = Offset((size.width - cols * cell) / 2, (size.height - rows * cell) / 2);
     for (final c in cells) {
       paintBlock(
@@ -172,5 +174,5 @@ class NextPiecePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(NextPiecePainter old) => old.type != type;
+  bool shouldRepaint(NextPiecePainter old) => old.type != type || old.rotation != rotation;
 }

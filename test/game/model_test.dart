@@ -93,6 +93,30 @@ void main() {
       expect(s.level, 1);
     });
 
+    test('pieces arrive turned at random, as the preview showed', () {
+      final g = Game(random: Random(3));
+      var s = g.start();
+      final turns = <int>{};
+      for (var i = 0; i < 40 && s.status == GameStatus.playing; i++) {
+        final (next, turn) = (s.next, s.nextRotation);
+        s = g.lock(s.copyWith(active: s.ghost));
+        if (s.status != GameStatus.playing) break;
+        expect(s.active.type, next);
+        expect(s.active.rotation, turn, reason: 'spawns the way the preview showed');
+        expect(s.active.row, 0);
+        turns.add(turn);
+      }
+      expect(turns.length, greaterThan(1), reason: 'not always the same orientation');
+    });
+
+    test('every orientation of every shape fits at the spawn point', () {
+      for (final type in PieceType.values) {
+        for (var r = 0; r < 4; r++) {
+          expect(Board.empty().fits(ActivePiece.spawn(type, 10, rotation: r)), isTrue, reason: '$type turn $r');
+        }
+      }
+    });
+
     test('moves are blocked by walls', () {
       var s = stateWith(Board.empty(), const ActivePiece(PieceType.o, row: 0, col: 0));
       s = game.moveLeft(s);

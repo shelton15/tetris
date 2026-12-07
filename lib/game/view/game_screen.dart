@@ -335,7 +335,11 @@ class _ScoreBar extends StatelessWidget {
         ),
         Semantics(
           label: 'Next piece',
-          child: SizedBox(width: 56, height: 28, child: CustomPaint(painter: NextPiecePainter(state.next))),
+          child: SizedBox(
+            width: 56,
+            height: 28,
+            child: CustomPaint(painter: NextPiecePainter(state.next, state.nextRotation)),
+          ),
         ),
         const SizedBox(width: 4),
         IconButton(
