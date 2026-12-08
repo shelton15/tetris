@@ -176,6 +176,25 @@
       };
     })();
   </script>
+  <!-- Offline play: see offline_worker.js. -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      addEventListener('load', async () => {
+        try {
+          await navigator.serviceWorker.register('offline_worker.js');
+          const { active } = await navigator.serviceWorker.ready;
+          // Files loaded before the worker took over (on the first visit) are
+          // sent to it to keep; sounds load a little later, hence the second pass.
+          const keepLoaded = () =>
+            active.postMessage({ cache: performance.getEntriesByType('resource').map((e) => e.name) });
+          keepLoaded();
+          setTimeout(keepLoaded, 10000);
+        } catch (error) {
+          console.warn('Offline play unavailable:', error);
+        }
+      });
+    }
+  </script>
   <script src="flutter_bootstrap.js" async=""></script>
 
 
