@@ -12,6 +12,7 @@ import 'package:tetris/game/view/board_painter.dart';
 import 'package:tetris/game/view/game_screen.dart';
 import 'package:tetris/game/view_model/game_view_model.dart';
 import 'package:tetris/game/view_model/settings_view_model.dart';
+import 'package:tetris/install/home_screen_install.dart';
 import 'package:tetris/settings/gesture_guide.dart';
 import 'package:tetris/settings/settings_screen.dart';
 
@@ -44,6 +45,23 @@ class _RecordingSounds implements SoundEffects {
 
   @override
   Future<void> dispose() async {}
+}
+
+/// Stands in for the browser: reports [option] and counts install prompts.
+class _FakeInstall extends HomeScreenInstall {
+  _FakeInstall(this._option) : super.forTesting();
+
+  final InstallOption _option;
+  int prompts = 0;
+
+  @override
+  InstallOption get option => _option;
+
+  @override
+  Future<bool> install() async {
+    prompts++;
+    return true;
+  }
 }
 
 /// Pumps the screen with [vm]; tears both down at the end of the test so no
@@ -270,6 +288,47 @@ void main() {
       await tester.pumpAndSettle();
       expect(vm.state.status, GameStatus.playing);
       expect(find.text('Game over'), findsNothing);
+    });
+  });
+
+  group('Add to Home Screen', () {
+    Future<Finder> openRow(WidgetTester tester, HomeScreenInstall install) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(settings: SettingsViewModel(), install: install),
+        ),
+      );
+      await tester.pump();
+      final row = find.text('Add to Home Screen');
+      if (install.option == InstallOption.prompt || install.option == InstallOption.instructions) {
+        await tester.scrollUntilVisible(row, 200);
+      }
+      return row;
+    }
+
+    testWidgets('opens the browser install dialog when one is offered', (tester) async {
+      final install = _FakeInstall(InstallOption.prompt);
+      await tester.tap(await openRow(tester, install));
+      await tester.pump();
+      expect(install.prompts, 1);
+    });
+
+    testWidgets('explains the Share menu where there is no dialog', (tester) async {
+      final install = _FakeInstall(InstallOption.instructions);
+      await tester.tap(await openRow(tester, install));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('Choose Add to Home Screen'), findsOneWidget);
+      expect(install.prompts, 0);
+    });
+
+    testWidgets('is hidden when it cannot be installed or already is', (tester) async {
+      for (final option in [InstallOption.none, InstallOption.installed]) {
+        await openRow(tester, _FakeInstall(option));
+        await tester.drag(find.byType(ListView), const Offset(0, -2000));
+        await tester.pump();
+        expect(find.text('Add to Home Screen'), findsNothing, reason: '$option');
+      }
     });
   });
 

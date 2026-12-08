@@ -1,15 +1,31 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/view_model/settings_view_model.dart';
+import '../install/home_screen_install.dart';
 import 'gesture_guide.dart';
 
 /// Preferences, laid out with each platform's own settings conventions:
 /// inset grouped lists on Apple platforms, Material lists elsewhere.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.settings});
+  const SettingsScreen({super.key, required this.settings, this.install});
 
   final SettingsViewModel settings;
+
+  /// Injected in tests; otherwise the page's own install state.
+  final HomeScreenInstall? install;
+
+  HomeScreenInstall get _install => install ?? HomeScreenInstall.instance;
+
+  /// Phones call it the home screen; desktop browsers install to the dock
+  /// or Start menu, where the same words would be wrong.
+  static bool get _isPhoneOrTablet => switch (defaultTargetPlatform) {
+    TargetPlatform.iOS || TargetPlatform.android => true,
+    _ => false,
+  };
+  static String get _installTitle => _isPhoneOrTablet ? 'Add to Home Screen' : 'Install App';
+  static String get _installHint => _isPhoneOrTablet ? 'Play full screen, one tap away' : 'Play in its own window';
 
   static const _themeLabels = {
     ThemeMode.system: 'Automatic',
@@ -54,9 +70,49 @@ class SettingsScreen extends StatelessWidget {
       _ => false,
     };
     return ListenableBuilder(
-      listenable: settings,
+      listenable: Listenable.merge([settings, _install]),
       builder: (context, _) => isApple ? _buildCupertino(context) : _buildMaterial(context),
     );
+  }
+
+  bool get _canInstall => switch (_install.option) {
+    InstallOption.prompt || InstallOption.instructions => true,
+    InstallOption.none || InstallOption.installed => false,
+  };
+
+  /// Opens the browser's own install dialog where there is one; on iPhone
+  /// and iPad, where there is not, explains the two taps in the Share menu.
+  Future<void> _addToHomeScreen(BuildContext context, {required bool isApple}) async {
+    if (_install.option == InstallOption.prompt) {
+      await _install.install();
+      return;
+    }
+    const steps = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: '1. Tap Share '),
+          WidgetSpan(alignment: PlaceholderAlignment.middle, child: Icon(CupertinoIcons.share, size: 18)),
+          TextSpan(text: ' in the browser.\n2. Choose Add to Home Screen.'),
+        ],
+      ),
+    );
+    await (isApple
+        ? showCupertinoDialog<void>(
+            context: context,
+            builder: (context) => CupertinoAlertDialog(
+              title: const Text('Add to Home Screen'),
+              content: const Padding(padding: EdgeInsets.only(top: 8), child: steps),
+              actions: [CupertinoDialogAction(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+            ),
+          )
+        : showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Add to Home Screen'),
+              content: steps,
+              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+            ),
+          ));
   }
 
   Widget _buildCupertino(BuildContext context) {
@@ -133,6 +189,18 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              if (_canInstall)
+                CupertinoListSection.insetGrouped(
+                  header: const Text('App'),
+                  children: [
+                    CupertinoListTile(
+                      title: Text(_installTitle),
+                      subtitle: Text(_installHint),
+                      trailing: const CupertinoListTileChevron(),
+                      onTap: () => _addToHomeScreen(context, isApple: true),
+                    ),
+                  ],
+                ),
             ],
           ),
         ),
@@ -246,6 +314,15 @@ class SettingsScreen extends StatelessWidget {
             value: settings.haptics,
             onChanged: (v) => settings.haptics = v,
           ),
+          if (_canInstall) ...[
+            header('App'),
+            ListTile(
+              leading: const Icon(Icons.add_to_home_screen_rounded),
+              title: Text(_installTitle),
+              subtitle: Text(_installHint),
+              onTap: () => _addToHomeScreen(context, isApple: false),
+            ),
+          ],
         ],
       ),
     );
