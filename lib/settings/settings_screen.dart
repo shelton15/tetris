@@ -118,7 +118,23 @@ class SettingsScreen extends StatelessWidget {
   Widget _buildCupertino(BuildContext context) {
     return CupertinoPageScaffold(
       backgroundColor: CupertinoColors.systemGroupedBackground,
-      navigationBar: const CupertinoNavigationBar(middle: Text('Settings')),
+      navigationBar: CupertinoNavigationBar(
+        middle: const Text('Settings'),
+        // The bar's built-in back button draws its chevron as a text glyph,
+        // which release builds strip from the shrunk icon font (it is never
+        // used as an Icon), leaving it invisible. An Icon keeps the glyph.
+        leading: CupertinoButton(
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(kMinInteractiveDimensionCupertino, kMinInteractiveDimensionCupertino),
+          alignment: AlignmentDirectional.centerStart,
+          onPressed: () => Navigator.maybePop(context),
+          child: Icon(
+            CupertinoIcons.back,
+            size: 30,
+            semanticLabel: CupertinoLocalizations.of(context).backButtonLabel,
+          ),
+        ),
+      ),
       // Hosted inside a MaterialApp, so supply the Cupertino text style
       // that a CupertinoApp would normally provide.
       child: DefaultTextStyle(

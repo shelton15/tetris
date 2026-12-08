@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:cupertino_ui/cupertino_ui.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -289,6 +291,34 @@ void main() {
       expect(vm.state.status, GameStatus.playing);
       expect(find.text('Game over'), findsNothing);
     });
+  });
+
+  testWidgets('iPhone settings back arrow is a real icon and goes back', (tester) async {
+    // Release builds keep only icon-font glyphs used through Icon widgets;
+    // a chevron drawn as text would vanish there.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.iOS),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              CupertinoPageRoute<void>(builder: (_) => SettingsScreen(settings: SettingsViewModel())),
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final back = find.byIcon(CupertinoIcons.back);
+    expect(back, findsOneWidget);
+    await tester.tap(back);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(SettingsScreen), findsNothing);
   });
 
   group('Add to Home Screen', () {
