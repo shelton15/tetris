@@ -30,19 +30,75 @@ class BoardColors {
   };
 }
 
-/// Draws one rounded block with a soft top bevel and its shape's mark.
+/// Corner roundness for each shape's stones (top-left, top-right,
+/// bottom-right, bottom-left, as a share of the stone's width). Slightly
+/// uneven, so stones look worn rather than cut; fixed per shape, so a
+/// stone never changes outline as it falls.
+const Map<PieceType, List<double>> _corners = {
+  PieceType.pebble: [0.44, 0.36, 0.42, 0.34],
+  PieceType.wedge: [0.36, 0.46, 0.34, 0.42],
+  PieceType.arch: [0.40, 0.34, 0.46, 0.38],
+  PieceType.cross: [0.46, 0.40, 0.36, 0.44],
+  PieceType.hook: [0.34, 0.42, 0.40, 0.46],
+  PieceType.ledge: [0.42, 0.44, 0.34, 0.38],
+  PieceType.pillar: [0.38, 0.34, 0.44, 0.40],
+};
+
+/// Faint flecks in each stone, as (x, y, size) shares of its width.
+const Map<PieceType, List<(double, double, double)>> _flecks = {
+  PieceType.pebble: [(0.24, 0.70, 0.05), (0.74, 0.30, 0.04), (0.70, 0.76, 0.035)],
+  PieceType.wedge: [(0.28, 0.28, 0.04), (0.76, 0.66, 0.05), (0.30, 0.78, 0.035)],
+  PieceType.arch: [(0.72, 0.26, 0.045), (0.24, 0.66, 0.04), (0.76, 0.74, 0.035)],
+  PieceType.cross: [(0.26, 0.30, 0.035), (0.70, 0.74, 0.05), (0.78, 0.40, 0.04)],
+  PieceType.hook: [(0.30, 0.74, 0.045), (0.76, 0.30, 0.035), (0.66, 0.78, 0.04)],
+  PieceType.ledge: [(0.22, 0.44, 0.04), (0.70, 0.24, 0.04), (0.62, 0.78, 0.05)],
+  PieceType.pillar: [(0.76, 0.56, 0.045), (0.28, 0.26, 0.035), (0.30, 0.76, 0.04)],
+};
+
+/// The worn, rounded outline every stone shares for [type] inside [r].
+RRect stoneShape(Rect r, PieceType type) {
+  final k = _corners[type]!;
+  Radius at(double share) => Radius.circular(r.width * share);
+  return RRect.fromRectAndCorners(
+    r,
+    topLeft: at(k[0]),
+    topRight: at(k[1]),
+    bottomRight: at(k[2]),
+    bottomLeft: at(k[3]),
+  );
+}
+
+/// Draws one stone: a soft contact shadow, a domed body lit from the upper
+/// left, a few flecks, a highlight, and its shape's mark.
 void paintBlock(Canvas canvas, Rect cell, PieceType type) {
   final gap = math.max(1.0, cell.width * 0.06);
   final r = cell.deflate(gap);
-  final radius = Radius.circular(r.width * 0.2);
-  canvas.drawRRect(RRect.fromRectAndRadius(r, radius), Paint()..color = BoardColors.pieces[type]!);
+  final w = r.width;
+  final base = BoardColors.pieces[type]!;
+  final shape = stoneShape(r, type);
+
+  canvas.drawRRect(shape.shift(Offset(0, w * 0.06)), Paint()..color = const Color(0x40000000));
   canvas.drawRRect(
-    RRect.fromRectAndCorners(
-      Rect.fromLTWH(r.left, r.top, r.width, r.height * 0.45),
-      topLeft: radius,
-      topRight: radius,
-    ),
-    Paint()..color = const Color(0x24FFFFFF),
+    shape,
+    Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-0.35, -0.45),
+        radius: 1.05,
+        colors: [Color.lerp(base, Colors.white, 0.22)!, base, Color.lerp(base, Colors.black, 0.28)!],
+        stops: const [0, 0.55, 1],
+      ).createShader(r),
+  );
+
+  final fleck = Paint()..color = Color.lerp(base, Colors.black, 0.35)!.withValues(alpha: 0.55);
+  for (final (x, y, size) in _flecks[type]!) {
+    canvas.drawCircle(Offset(r.left + w * x, r.top + w * y), math.max(0.6, w * size), fleck);
+  }
+
+  canvas.drawOval(
+    Rect.fromCenter(center: Offset(r.left + w * 0.34, r.top + w * 0.24), width: w * 0.34, height: w * 0.16),
+    Paint()
+      ..color = const Color(0x38FFFFFF)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, math.max(0.5, w * 0.04)),
   );
   _paintMark(canvas, r, type);
 }
@@ -109,7 +165,7 @@ class BoardPainter extends CustomPainter {
           paintBlock(canvas, rectAt(row, col), type);
         } else {
           final r = rectAt(row, col).deflate(math.max(1.0, cell * 0.06));
-          canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(r.width * 0.2)), empty);
+          canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(r.width * 0.3)), empty);
         }
       }
     }
@@ -121,7 +177,7 @@ class BoardPainter extends CustomPainter {
         ..strokeWidth = math.max(1.0, cell * 0.06);
       for (final c in state.ghost.cells) {
         final r = rectAt(c.row, c.col).deflate(cell * 0.1);
-        canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(r.width * 0.2)), ghostPaint);
+        canvas.drawRRect(stoneShape(r, state.active.type), ghostPaint);
       }
     }
     if (state.status != GameStatus.over) {
