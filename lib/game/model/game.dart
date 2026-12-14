@@ -100,7 +100,7 @@ class Game {
   /// Column/row nudges tried, in order, when a rotation collides.
   static const _kicks = [(0, 0), (0, -1), (0, 1), (0, -2), (0, 2), (-1, 0)];
 
-  GameState start({int width = 10, int height = 20}) {
+  GameState start({int width = Board.columns, int height = Board.rows}) {
     final board = Board.empty(width: width, height: height);
     return GameState(
       board: board,

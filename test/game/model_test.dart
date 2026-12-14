@@ -95,8 +95,9 @@ void main() {
   group('Game', () {
     final game = Game(random: Random(1));
 
-    test('start spawns a piece and a preview', () {
+    test('start spawns a piece and a preview on an 11 × 22 well', () {
       final s = game.start();
+      expect((s.board.width, s.board.height), (11, 22));
       expect(s.status, GameStatus.playing);
       expect(s.board.fits(s.active), isTrue);
       expect(s.active.row, 0);
@@ -137,10 +138,10 @@ void main() {
 
     test('rotation kicks off the wall', () {
       // Vertical I hugging the right wall: rotating flat needs a nudge left.
-      final s = stateWith(Board.empty(), const ActivePiece(PieceType.i, row: 5, col: 7, rotation: 1));
+      final s = stateWith(Board.empty(), const ActivePiece(PieceType.i, row: 5, col: 8, rotation: 1));
       final r = game.rotate(s);
       expect(r.active.rotation, 2);
-      expect(r.active.col, 6);
+      expect(r.active.col, 7);
       expect(r.board.fits(r.active), isTrue);
     });
 
@@ -163,7 +164,7 @@ void main() {
     });
 
     test('tick falls, then waits on the floor until locked', () {
-      var s = stateWith(Board.empty(), const ActivePiece(PieceType.o, row: 17, col: 0));
+      var s = stateWith(boardWith([]), const ActivePiece(PieceType.o, row: 17, col: 0));
       s = game.tick(s);
       expect(s.active.row, 18);
       expect(s.isGrounded, isTrue);

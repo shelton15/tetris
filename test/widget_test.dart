@@ -26,8 +26,8 @@ class _OneLineGame extends Game {
   _OneLineGame() : super(random: Random(7));
 
   @override
-  GameState start({int width = 10, int height = 20}) => GameState(
-    board: Board.fromRows([for (var i = 0; i < height - 1; i++) '..........', '###....###']),
+  GameState start({int width = Board.columns, int height = Board.rows}) => GameState(
+    board: Board.fromRows([for (var i = 0; i < height - 1; i++) '.' * width, '###....####']),
     active: ActivePiece.spawn(PieceType.i, width),
     next: PieceType.o,
   );
@@ -241,7 +241,7 @@ void main() {
       expect(vm.state.active.rotation, (rotation + 1) % 4);
 
       final col = vm.state.active.col;
-      final cell = tester.getSize(board).width / 10;
+      final cell = tester.getSize(board).width / Board.columns;
       await tester.drag(board, Offset(cell * 2, 0));
       expect(vm.state.active.col, col + 2);
     });

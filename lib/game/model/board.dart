@@ -2,13 +2,19 @@ import 'piece.dart';
 
 /// The well of settled blocks. Immutable: every change returns a new board.
 class Board {
-  Board.empty({this.width = 10, this.height = 20}) : _cells = List.filled(width * height, null);
+  /// Cairn's well: 11 columns by 22 rows.
+  static const columns = 11;
+  static const rows = 22;
+
+  Board.empty({this.width = columns, this.height = rows}) : _cells = List.filled(width * height, null);
 
   Board._(this.width, this.height, this._cells);
 
   /// Builds a board from rows of text, top row first: `.` is empty, any other
-  /// character is a settled block (stored as [PieceType.o]). Test helper.
-  factory Board.fromRows(List<String> rows, {int width = 10}) {
+  /// character is a settled block (stored as [PieceType.o]). The width
+  /// is the first row's length. Test helper.
+  factory Board.fromRows(List<String> rows) {
+    final width = rows.first.length;
     final cells = <PieceType?>[
       for (final row in rows)
         for (var c = 0; c < width; c++) row[c] == '.' ? null : PieceType.o,
