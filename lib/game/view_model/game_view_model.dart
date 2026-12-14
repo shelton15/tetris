@@ -34,6 +34,10 @@ class GameViewModel extends ChangeNotifier {
   /// piece cannot be stalled on the floor forever.
   static const maxLockResets = 15;
 
+  /// How long play holds after a clear while the line vanishes and the
+  /// stones above it fall into place.
+  static const settleDelay = Duration(milliseconds: 420);
+
   final Game _game;
   final HighScoreStore _highScores;
   final bool Function() _hapticsEnabled;
@@ -42,8 +46,8 @@ class GameViewModel extends ChangeNotifier {
   late GameState _state;
   Timer? _gravity;
   Timer? _lockTimer;
+  Timer? _settleTimer;
   int _lockResets = 0;
-  int _clearCount = 0;
   int _highScore = 0;
   bool _isNewHighScore = false;
   bool _disposed = false;
@@ -58,9 +62,9 @@ class GameViewModel extends ChangeNotifier {
   /// True when the game just ended with a score above the previous best.
   bool get isNewHighScore => _isNewHighScore;
 
-  /// Increments on every line clear, so the view can play its clear effect
-  /// exactly once per clear.
-  int get clearCount => _clearCount;
+  /// True for [settleDelay] after a clear: moves and gravity wait, and the
+  /// next piece stays out of sight, while the stones fall into place.
+  bool get isSettling => _settleTimer != null;
 
   void moveLeft() => _apply(_game.moveLeft, playerMoved: true);
   void moveRight() => _apply(_game.moveRight, playerMoved: true);
@@ -69,11 +73,11 @@ class GameViewModel extends ChangeNotifier {
   void hardDrop() => _apply(_game.hardDrop, restartGravity: true, command: Sfx.hardDrop);
 
   void pause() {
-    if (_state.status == GameStatus.playing) _apply(_game.togglePause);
+    if (_state.status == GameStatus.playing) _apply(_game.togglePause, duringSettle: true);
   }
 
   void resume() {
-    if (_state.status == GameStatus.paused) _apply(_game.togglePause);
+    if (_state.status == GameStatus.paused) _apply(_game.togglePause, duringSettle: true);
   }
 
   void restart() {
@@ -83,18 +87,23 @@ class GameViewModel extends ChangeNotifier {
     _lockResets = 0;
     _lockTimer?.cancel();
     _lockTimer = null;
+    _settleTimer?.cancel();
+    _settleTimer = null;
     _scheduleGravity();
     notifyListeners();
   }
 
   /// Applies [action]; does nothing when the rules rejected it. [command]
   /// is the sound of the player's own action, played only if it took effect.
+  /// While stones settle only pausing goes through ([duringSettle]).
   void _apply(
     GameState Function(GameState) action, {
     bool restartGravity = false,
     bool playerMoved = false,
+    bool duringSettle = false,
     Sfx? command,
   }) {
+    if (isSettling && !duringSettle) return;
     final previous = _state;
     final next = action(previous);
     if (identical(next, previous)) return;
@@ -102,7 +111,13 @@ class GameViewModel extends ChangeNotifier {
 
     final locked = !identical(next.board, previous.board);
     if (locked) _lockResets = 0;
-    if (next.clearedRows.isNotEmpty) _clearCount++;
+    if (next.clearedRows.isNotEmpty) {
+      _settleTimer = Timer(settleDelay, () {
+        _settleTimer = null;
+        _scheduleGravity();
+        notifyListeners();
+      });
+    }
     if (next.status == GameStatus.over && previous.status != GameStatus.over) _recordScore();
     _feedback(previous, next, command);
 
@@ -116,15 +131,14 @@ class GameViewModel extends ChangeNotifier {
   /// Sound and haptics for one change, fired together on the frame it
   /// happens and only where they carry meaning: the player's own rotate or
   /// hard drop, then what the board did as a result. The biggest outcome
-  /// wins (game over, four lines or a chain, a new level, a clear, a piece
-  /// settling).
+  /// wins (game over, four lines, a new level, a clear, a piece settling).
   void _feedback(GameState previous, GameState next, Sfx? command) {
     final ended = next.status == GameStatus.over && previous.status != GameStatus.over;
     final cleared = next.clearedRows.length;
     final settled = !identical(next.board, previous.board);
     final outcome = ended
         ? Sfx.gameOver
-        : cleared >= 4 || next.chain >= 2
+        : cleared >= 4
         ? Sfx.clearFour
         : next.level > previous.level
         ? Sfx.levelUp
@@ -153,7 +167,7 @@ class GameViewModel extends ChangeNotifier {
 
   void _scheduleGravity() {
     _gravity?.cancel();
-    if (_state.status == GameStatus.playing) {
+    if (_state.status == GameStatus.playing && !isSettling) {
       _gravity = Timer(_state.dropInterval, () {
         _apply(_game.tick);
         _scheduleGravity();
@@ -205,6 +219,7 @@ class GameViewModel extends ChangeNotifier {
     _disposed = true;
     _gravity?.cancel();
     _lockTimer?.cancel();
+    _settleTimer?.cancel();
     super.dispose();
   }
 }

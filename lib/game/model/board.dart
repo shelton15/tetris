@@ -43,34 +43,29 @@ class Board {
     return Board._(width, height, cells);
   }
 
-  /// Removes full rows and drops the rows above them. [rows] lists the
-  /// indices of the removed rows as they were before the drop.
-  ({Board board, List<int> rows}) clearFullRows() {
-    final kept = <List<PieceType?>>[];
-    final rows = <int>[];
-    for (var r = 0; r < height; r++) {
-      final row = _cells.sublist(r * width, (r + 1) * width);
-      row.contains(null) ? kept.add(row) : rows.add(r);
-    }
-    if (rows.isEmpty) return (board: this, rows: const []);
-    final cells = [...List<PieceType?>.filled(rows.length * width, null), for (final row in kept) ...row];
-    return (board: Board._(width, height, cells), rows: rows);
-  }
+  /// Indices of the rows with no empty cell, top first.
+  List<int> fullRows() => [
+    for (var r = 0; r < height; r++)
+      if (!_cells.sublist(r * width, (r + 1) * width).contains(null)) r,
+  ];
 
-  /// Loose stones fall: every block drops straight down its column until it
-  /// rests on the floor or another block, so no gaps are left under any
-  /// stone. Run after a clear; it can fill rows and set off a chain.
-  Board settle() {
+  /// Removes the rows in [removing], then lets every pebble that has
+  /// nothing beneath it fall straight down until it rests on the floor or
+  /// on another pebble. [falls] gives, for each cell of the new board, how
+  /// many rows its pebble fell (0 for empty cells and pebbles that stayed).
+  ({Board board, List<int> falls}) settle({List<int> removing = const []}) {
     final cells = List<PieceType?>.filled(width * height, null);
+    final falls = List.filled(width * height, 0);
     for (var c = 0; c < width; c++) {
       var landing = height - 1;
       for (var r = height - 1; r >= 0; r--) {
         final cell = at(r, c);
-        if (cell == null) continue;
+        if (cell == null || removing.contains(r)) continue;
         cells[landing * width + c] = cell;
+        falls[landing * width + c] = landing - r;
         landing--;
       }
     }
-    return Board._(width, height, cells);
+    return (board: Board._(width, height, cells), falls: falls);
   }
 }

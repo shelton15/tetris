@@ -30,7 +30,7 @@ class GameScreen extends StatefulWidget {
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
+class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateMixin {
   late final GameViewModel _vm =
       widget.viewModel ??
       GameViewModel(
@@ -38,22 +38,22 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         sounds: widget.sounds,
         soundEnabled: () => widget.settings.sound,
       );
-  late final AnimationController _flash = AnimationController(
+  /// Runs once per landing that moves pebbles: loose pebbles drop, a full
+  /// line vanishes, and the pebbles above it fall.
+  late final AnimationController _settle = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 280),
+    duration: GameViewModel.settleDelay,
     value: 1,
   );
-  /// Shows "Chain ×N" briefly after settling stones set off further clears.
-  late final AnimationController _chainFade = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-    value: 1,
-  );
-  int _chainShown = 0;
+
+  /// How long pebbles take to drop after a landing that clears nothing.
+  /// Play does not wait for it.
+  static const _dropDuration = Duration(milliseconds: 160);
+
+  /// The state whose landing [_settle] last animated.
+  GameState? _animated;
   late final AppLifecycleListener _lifecycle;
   final FocusNode _focus = FocusNode(debugLabel: 'game');
-  int _seenClears = 0;
-  List<int> _flashRows = const [];
   bool _sheetOpen = false;
 
   bool get _isApple => switch (Theme.of(context).platform) {
@@ -73,22 +73,18 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   void dispose() {
     _vm.removeListener(_onStateChanged);
     _lifecycle.dispose();
-    _flash.dispose();
-    _chainFade.dispose();
+    _settle.dispose();
     _focus.dispose();
     if (widget.viewModel == null) _vm.dispose();
     super.dispose();
   }
 
   void _onStateChanged() {
-    if (_vm.clearCount != _seenClears) {
-      _seenClears = _vm.clearCount;
-      _flashRows = _vm.state.clearedRows;
-      if (!MediaQuery.disableAnimationsOf(context)) _flash.forward(from: 0);
-      if (_vm.state.chain >= 2) {
-        _chainShown = _vm.state.chain;
-        _chainFade.forward(from: 0);
-      }
+    final s = _vm.state;
+    if (!identical(s, _animated) && (s.landed != null || s.beforeClear != null)) {
+      _animated = s;
+      _settle.duration = s.beforeClear != null ? GameViewModel.settleDelay : _dropDuration;
+      if (!MediaQuery.disableAnimationsOf(context)) _settle.forward(from: 0);
     }
     if (_vm.state.status == GameStatus.paused && !_sheetOpen) _showPauseSheet();
   }
@@ -254,13 +250,11 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                                       painter: BoardPainter(
                                         state: state,
                                         colors: colors,
-                                        flash: _flash,
-                                        flashRows: _flashRows,
+                                        settle: _settle,
                                         showGhost: widget.settings.showGhost,
                                       ),
                                     ),
                                   ),
-                                  _ChainLabel(chain: _chainShown, fade: _chainFade),
                                   AnimatedSwitcher(
                                     duration: MediaQuery.disableAnimationsOf(context)
                                         ? Duration.zero
@@ -287,45 +281,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                 ],
               );
             },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// "Chain ×3", held on the upper board and then faded out as [fade] runs.
-class _ChainLabel extends StatelessWidget {
-  const _ChainLabel({required this.chain, required this.fade});
-
-  final int chain;
-  final Animation<double> fade;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return IgnorePointer(
-      child: Align(
-        alignment: const Alignment(0, -0.45),
-        child: FadeTransition(
-          opacity: ReverseAnimation(CurvedAnimation(parent: fade, curve: const Interval(0.55, 1))),
-          child: Semantics(
-            liveRegion: true,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.inverseSurface.withValues(alpha: 0.85),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                'Chain ×$chain',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: theme.colorScheme.onInverseSurface,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: _tabular,
-                ),
-              ),
-            ),
           ),
         ),
       ),

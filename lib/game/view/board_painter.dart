@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../model/board.dart';
 import '../model/game.dart';
 import '../model/piece.dart';
 
@@ -129,48 +128,92 @@ void _paintMark(Canvas canvas, Rect r, PieceType type) {
   }
 }
 
-/// Paints the well: empty cells, settled blocks, the ghost, the falling
-/// piece, and a fading light over rows that were just cleared.
+/// Paints the well: empty cells, settled pebbles, the ghost and the
+/// falling piece. After a lock, [settle] runs from 0 to 1 through up to
+/// three steps: pebbles of the piece with nothing beneath them drop, a full
+/// line fades and shrinks away, and the pebbles above it fall into place.
+/// After a clear the falling piece and its ghost stay hidden until then.
 class BoardPainter extends CustomPainter {
   BoardPainter({
     required this.state,
     required this.colors,
-    required this.flash,
-    this.flashRows = const [],
+    required this.settle,
     this.showGhost = true,
-  }) : super(repaint: flash);
+  }) : super(repaint: settle);
 
   final GameState state;
   final BoardColors colors;
-  final Animation<double> flash;
-  final List<int> flashRows;
+  final Animation<double> settle;
   final bool showGhost;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Board board = state.board;
+    final board = state.board;
     final cell = size.width / board.width;
-    Rect rectAt(int row, int col) => Rect.fromLTWH(col * cell, row * cell, cell, cell);
+    Rect rectAt(num row, int col) => Rect.fromLTWH(col * cell, row * cell, cell, cell);
 
     canvas.drawRRect(
       RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(cell * 0.35)),
       Paint()..color = colors.well,
     );
 
+    // Pick this frame's picture: a board, how many rows above its resting
+    // place each pebble still is, and any line fading out.
+    final t = settle.value;
+    final before = state.beforeClear;
+    final clearing = before != null && t < 1;
+    final dropEnd = state.landed == null ? 0.0 : (before == null ? 1.0 : 0.2);
+    final vanishEnd = dropEnd + 0.3;
+    var shown = board;
+    double Function(int i) liftOf = (_) => 0;
+    var fading = const <int>[];
+    var fade = 0.0;
+    if (t < dropEnd) {
+      final p = Curves.easeIn.transform(t / dropEnd);
+      shown = before ?? board;
+      liftOf = (i) => state.drops[i] * (1 - p);
+    } else if (clearing && t < vanishEnd) {
+      shown = before;
+      fading = state.clearedRows;
+      fade = (t - dropEnd) / (vanishEnd - dropEnd);
+    } else if (clearing) {
+      final p = Curves.easeIn.transform((t - vanishEnd) / (1 - vanishEnd));
+      liftOf = (i) => state.falls[i] * (1 - p);
+    }
+
+    // An empty socket shows wherever no pebble rests.
     final empty = Paint()..color = colors.emptyCell;
-    for (var row = 0; row < board.height; row++) {
-      for (var col = 0; col < board.width; col++) {
-        final type = board.at(row, col);
-        if (type != null) {
-          paintBlock(canvas, rectAt(row, col), type);
-        } else {
-          final r = rectAt(row, col).deflate(math.max(1.0, cell * 0.06));
-          canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(r.width * 0.3)), empty);
-        }
+    for (var row = 0; row < shown.height; row++) {
+      for (var col = 0; col < shown.width; col++) {
+        final i = row * shown.width + col;
+        if (shown.at(row, col) != null && liftOf(i) == 0 && !fading.contains(row)) continue;
+        final r = rectAt(row, col).deflate(math.max(1.0, cell * 0.06));
+        canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(r.width * 0.3)), empty);
       }
     }
 
-    if (state.status != GameStatus.over && showGhost) {
+    for (var row = 0; row < shown.height; row++) {
+      for (var col = 0; col < shown.width; col++) {
+        final type = shown.at(row, col);
+        if (type == null) continue;
+        final rect = rectAt(row - liftOf(row * shown.width + col), col);
+        if (!fading.contains(row)) {
+          paintBlock(canvas, rect, type);
+          continue;
+        }
+        final scale = 1 - 0.5 * Curves.easeIn.transform(fade);
+        canvas.saveLayer(rect, Paint()..color = Color.fromRGBO(0, 0, 0, 1 - fade));
+        paintBlock(canvas, Rect.fromCenter(center: rect.center, width: cell * scale, height: cell * scale), type);
+        canvas.restore();
+      }
+    }
+    final light = Paint()..color = colors.flash.withValues(alpha: 0.35 * (1 - fade));
+    for (final row in fading) {
+      canvas.drawRect(Rect.fromLTWH(0, row * cell, shown.width * cell, cell), light);
+    }
+
+    if (clearing || state.status == GameStatus.over) return;
+    if (showGhost) {
       final ghostPaint = Paint()
         ..color = BoardColors.pieces[state.active.type]!.withValues(alpha: 0.6)
         ..style = PaintingStyle.stroke
@@ -180,27 +223,14 @@ class BoardPainter extends CustomPainter {
         canvas.drawRRect(stoneShape(r, state.active.type), ghostPaint);
       }
     }
-    if (state.status != GameStatus.over) {
-      for (final c in state.active.cells) {
-        paintBlock(canvas, rectAt(c.row, c.col), state.active.type);
-      }
-    }
-
-    final t = 1 - flash.value;
-    if (t > 0 && flashRows.isNotEmpty) {
-      final light = Paint()..color = colors.flash.withValues(alpha: 0.55 * t);
-      for (final row in flashRows) {
-        canvas.drawRect(Rect.fromLTWH(0, row * cell, size.width, cell), light);
-      }
+    for (final c in state.active.cells) {
+      paintBlock(canvas, rectAt(c.row, c.col), state.active.type);
     }
   }
 
   @override
   bool shouldRepaint(BoardPainter old) =>
-      !identical(old.state, state) ||
-      old.colors != colors ||
-      old.flashRows != flashRows ||
-      old.showGhost != showGhost;
+      !identical(old.state, state) || old.colors != colors || old.showGhost != showGhost;
 }
 
 /// The small preview of the next shape, turned the way it will appear and

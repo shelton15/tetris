@@ -122,6 +122,25 @@ void main() {
       expect(vm.state.board, isNot(same(board)), reason: 'stalling is capped');
     });
 
+    testWidgets('after a clear, play holds while the stones settle', (tester) async {
+      final vm = scoringViewModel();
+      addTearDown(vm.dispose);
+      vm.hardDrop();
+      expect(vm.state.lines, 1);
+      expect(vm.isSettling, isTrue);
+      final col = vm.state.active.col;
+      vm.moveLeft();
+      vm.hardDrop();
+      expect((vm.state.active.col, vm.state.lines), (col, 1), reason: 'moves wait while stones fall');
+      vm.pause();
+      expect(vm.state.status, GameStatus.paused, reason: 'pausing still works');
+      vm.resume();
+      await tester.pump(GameViewModel.settleDelay);
+      expect(vm.isSettling, isFalse);
+      vm.moveLeft();
+      expect(vm.state.active.col, col - 1);
+    });
+
     testWidgets('game over records a new best score', (tester) async {
       SharedPreferences.setMockInitialValues({'high_score': 10});
       final vm = scoringViewModel();
@@ -130,6 +149,8 @@ void main() {
       expect(vm.highScore, 10);
       while (vm.state.status != GameStatus.over) {
         vm.hardDrop();
+        // After a clear, play holds while the stones settle.
+        if (vm.isSettling) await tester.pump(GameViewModel.settleDelay);
       }
       await tester.pump();
       expect(vm.isNewHighScore, isTrue);
@@ -143,6 +164,8 @@ void main() {
       addTearDown(vm.dispose);
       while (vm.state.status != GameStatus.over) {
         vm.hardDrop();
+        // After a clear, play holds while the stones settle.
+        if (vm.isSettling) await tester.pump(GameViewModel.settleDelay);
       }
       await tester.pump();
       expect(vm.isNewHighScore, isFalse);
@@ -203,6 +226,7 @@ void main() {
       expect(sounds.played, [Sfx.hardDrop, Sfx.clear]);
 
       sounds.played.clear();
+      await tester.pump(GameViewModel.settleDelay);
       landPiece(vm);
       await tester.pump(GameViewModel.lockDelay);
       expect(sounds.played, [Sfx.lock], reason: 'a piece settling on its own clacks');
@@ -210,6 +234,8 @@ void main() {
       sounds.played.clear();
       while (vm.state.status != GameStatus.over) {
         vm.hardDrop();
+        // After a clear, play holds while the stones settle.
+        if (vm.isSettling) await tester.pump(GameViewModel.settleDelay);
       }
       expect(sounds.played.last, Sfx.gameOver);
     });
@@ -281,6 +307,8 @@ void main() {
       await pumpScreen(tester, vm);
       while (vm.state.status != GameStatus.over) {
         vm.hardDrop();
+        // After a clear, play holds while the stones settle.
+        if (vm.isSettling) await tester.pump(GameViewModel.settleDelay);
       }
       await tester.pumpAndSettle();
       expect(find.text('Game over'), findsOneWidget);
