@@ -68,6 +68,16 @@ void main() {
       expect(result.board.at(17, 0), isNull);
     });
 
+    test('settle drops every stone straight down into the gaps below it', () {
+      final settled = boardWith(['.#..', '#...', '..#.', '.#..'].map((r) => '$r......').toList()).settle();
+      expect(settled.at(19, 0), isNotNull);
+      expect(settled.at(19, 1), isNotNull);
+      expect(settled.at(18, 1), isNotNull, reason: 'stones stack in their column');
+      expect(settled.at(19, 2), isNotNull);
+      expect(settled.at(17, 1), isNull);
+      expect([for (var r = 0; r < 20; r++) for (var c = 0; c < 10; c++) settled.at(r, c)].nonNulls, hasLength(4));
+    });
+
     test('no full rows returns the same board', () {
       final board = boardWith(['#########.']);
       expect(identical(board.clearFullRows().board, board), isTrue);
@@ -192,6 +202,32 @@ void main() {
       s = game.softDrop(game.softDrop(game.moveLeft(s)));
       s = game.hardDrop(s);
       expect(s.score, 0);
+    });
+
+    test('a clear lets loose stones settle, and a row they fill clears as a chain', () {
+      // The I piece fills row 18. Once it clears, the stone at the top right
+      // falls into the gap at the end of row 19, which then clears too.
+      final s = stateWith(
+        boardWith(['.........#', '###....###', '#########.']),
+        ActivePiece.spawn(PieceType.i, 10),
+      );
+      final after = game.hardDrop(s);
+      expect(after.chain, 2);
+      expect(after.lines, 2);
+      expect(after.clearedRows, [18], reason: 'the rows of the first clear');
+      expect(after.score, 100 * 1 + 100 * 2, reason: 'the second clear of a chain scores double');
+      expect([for (var r = 0; r < 20; r++) for (var c = 0; c < 10; c++) after.board.at(r, c)].nonNulls, isEmpty);
+      expect(game.moveLeft(after).chain, 0, reason: 'chain marks only the lock that set it off');
+    });
+
+    test('a plain clear is a chain of one', () {
+      final after = game.hardDrop(stateWith(boardWith(['###....###']), ActivePiece.spawn(PieceType.i, 10)));
+      expect(after.chain, 1);
+    });
+
+    test('settling can fill more than four rows; each extra row still scores', () {
+      expect(Game.rowScore(4), 800);
+      expect(Game.rowScore(5), 1000);
     });
 
     test('score multiplies by level', () {

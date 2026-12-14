@@ -17,6 +17,7 @@ class GameState {
     this.lines = 0,
     this.status = GameStatus.playing,
     this.clearedRows = const [],
+    this.chain = 0,
   });
 
   final Board board;
@@ -25,6 +26,11 @@ class GameState {
   /// indices). Empty on every other state, so a non-empty list marks the
   /// exact moment of a clear.
   final List<int> clearedRows;
+
+  /// How many clears the lock that produced this state set off: 1 for a
+  /// plain clear, 2 or more when settling stones filled further rows, 0 on
+  /// every other state.
+  final int chain;
   final ActivePiece active;
   final PieceType next;
 
@@ -83,8 +89,13 @@ class Game {
   final Random _random;
   final PieceBag _bag;
 
-  /// Points for clearing 1–4 rows at once, multiplied by the level.
+  /// Points for clearing 1–4 rows at once, multiplied by the level and by
+  /// the step of the chain (×2 for the second clear, ×3 for the third…).
   static const lineScores = [0, 100, 300, 500, 800];
+
+  /// Settling can fill more than four rows at once; each row past four is
+  /// worth a quarter of a four-row clear.
+  static int rowScore(int rows) => rows <= 4 ? lineScores[rows] : lineScores[4] * rows ~/ 4;
 
   /// Column/row nudges tried, in order, when a rotation collides.
   static const _kicks = [(0, 0), (0, -1), (0, 1), (0, -2), (0, 2), (-1, 0)];
@@ -148,20 +159,36 @@ class Game {
     return s.board.fits(moved) ? s.copyWith(active: moved) : s;
   }
 
-  /// Settles the active piece, clears rows, scores, and spawns the next
-  /// piece. The game ends when the new piece has no room to appear.
+  /// Sets the active piece down and spawns the next one. Every clear lets
+  /// the stones above settle into the gaps below them; if that fills more
+  /// rows they clear too, as a chain, each step scoring more than the last.
+  /// The game ends when the new piece has no room to appear.
   GameState lock(GameState s) {
     if (s.status != GameStatus.playing) return s;
-    final (:board, :rows) = s.board.lock(s.active).clearFullRows();
+    var board = s.board.lock(s.active);
+    var firstRows = const <int>[];
+    var chain = 0;
+    var lines = 0;
+    var points = 0;
+    while (true) {
+      final (board: cleared, :rows) = board.clearFullRows();
+      if (rows.isEmpty) break;
+      chain++;
+      if (chain == 1) firstRows = rows;
+      lines += rows.length;
+      points += rowScore(rows.length) * s.level * chain;
+      board = cleared.settle();
+    }
     final spawned = ActivePiece.spawn(s.next, board.width, rotation: s.nextRotation);
     return GameState(
       board: board,
       active: spawned,
       next: _bag.next(),
       nextRotation: _randomTurn(),
-      score: s.score + lineScores[rows.length] * s.level,
-      lines: s.lines + rows.length,
-      clearedRows: rows,
+      score: s.score + points,
+      lines: s.lines + lines,
+      clearedRows: firstRows,
+      chain: chain,
       status: board.fits(spawned) ? GameStatus.playing : GameStatus.over,
     );
   }

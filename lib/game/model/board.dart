@@ -50,4 +50,21 @@ class Board {
     final cells = [...List<PieceType?>.filled(rows.length * width, null), for (final row in kept) ...row];
     return (board: Board._(width, height, cells), rows: rows);
   }
+
+  /// Loose stones fall: every block drops straight down its column until it
+  /// rests on the floor or another block, so no gaps are left under any
+  /// stone. Run after a clear; it can fill rows and set off a chain.
+  Board settle() {
+    final cells = List<PieceType?>.filled(width * height, null);
+    for (var c = 0; c < width; c++) {
+      var landing = height - 1;
+      for (var r = height - 1; r >= 0; r--) {
+        final cell = at(r, c);
+        if (cell == null) continue;
+        cells[landing * width + c] = cell;
+        landing--;
+      }
+    }
+    return Board._(width, height, cells);
+  }
 }
