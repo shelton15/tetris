@@ -17,8 +17,7 @@ class GameState {
     this.lines = 0,
     this.status = GameStatus.playing,
     this.clearedRows = const [],
-    this.landed,
-    this.drops = const [],
+    this.chain = 0,
     this.beforeClear,
     this.falls = const [],
   });
@@ -31,21 +30,17 @@ class GameState {
   final List<int> clearedRows;
 
 
-  /// On the state a lock produced, when some of the piece's pebbles had
-  /// nothing beneath them: the board as the piece landed, before they fell.
-  /// Null on every other state.
-  final Board? landed;
+  /// How many clears the lock that produced this state set off: 1 for a
+  /// plain clear, 2 or more when falling pebbles filled further rows, 0 on
+  /// every other state.
+  final int chain;
 
-  /// With [landed]: for each cell of [beforeClear] (or of [board] when no
-  /// row cleared), how many rows its pebble fell after the piece landed.
-  final List<int> drops;
-
-  /// On the state a clearing lock produced: the board just before the first
-  /// row cleared. Null on every other state.
+  /// On the state a clearing lock produced: the board as the piece landed,
+  /// before any row cleared. Null on every other state.
   final Board? beforeClear;
 
   /// With [beforeClear]: for each cell of [board], how many rows its pebble
-  /// fell between [beforeClear] and [board].
+  /// fell between [beforeClear] and [board], across every clear.
   final List<int> falls;
 
   final ActivePiece active;
@@ -106,11 +101,12 @@ class Game {
   final Random _random;
   final PieceBag _bag;
 
-  /// Points for clearing 1–4 rows at once, multiplied by the level.
+  /// Points for clearing 1–4 rows at once, multiplied by the level and by
+  /// the step of the chain (×2 for the second clear, ×3 for the third…).
   static const lineScores = [0, 100, 300, 500, 800];
 
-  /// A landing can fill five rows at once; each row past four is worth a
-  /// quarter of a four-row clear.
+  /// Falling pebbles can fill more than four rows at once; each row past
+  /// four is worth a quarter of a four-row clear.
   static int rowScore(int rows) => rows <= 4 ? lineScores[rows] : lineScores[4] * rows ~/ 4;
 
   /// Column/row nudges tried, in order, when a rotation collides.
@@ -175,30 +171,47 @@ class Game {
     return s.board.fits(moved) ? s.copyWith(active: moved) : s;
   }
 
-  /// Sets the active piece down and spawns the next one. Any of its
-  /// pebbles with nothing beneath them fall until they rest on something,
-  /// so the well never holds a gap. Full rows then disappear and every
-  /// pebble above them falls into the space. The game ends when the new
-  /// piece has no room to appear.
+  /// Sets the active piece down, whole, and spawns the next one. A full
+  /// row disappears and the pebbles above it fall into the gaps beneath
+  /// them, no lower than that row; nothing else moves. If they fill more
+  /// rows those clear too, as a chain, each step scoring more than the
+  /// last. The game ends when the new piece has no room to appear.
   GameState lock(GameState s) {
     if (s.status != GameStatus.playing) return s;
     final landed = s.board.lock(s.active);
-    final (board: dropped, falls: drops) = landed.settle();
-    final anyDropped = drops.any((d) => d > 0);
-    final rows = dropped.fullRows();
-    final (:board, :falls) = rows.isEmpty ? (board: dropped, falls: const <int>[]) : dropped.settle(removing: rows);
+    var board = landed;
+    var firstRows = const <int>[];
+    var falls = const <int>[];
+    var chain = 0;
+    var lines = 0;
+    var points = 0;
+    while (true) {
+      final (board: cleared, :rows, falls: step) = board.clearRows();
+      if (rows.isEmpty) break;
+      chain++;
+      if (chain == 1) firstRows = rows;
+      lines += rows.length;
+      points += rowScore(rows.length) * s.level * chain;
+      // A pebble's total fall: this step's, plus what it fell before it.
+      falls = [
+        for (var i = 0; i < step.length; i++)
+          step[i] + (falls.isEmpty || cleared.at(i ~/ board.width, i % board.width) == null
+              ? 0
+              : falls[i - step[i] * board.width]),
+      ];
+      board = cleared;
+    }
     final spawned = ActivePiece.spawn(s.next, board.width, rotation: s.nextRotation);
     return GameState(
       board: board,
       active: spawned,
       next: _bag.next(),
       nextRotation: _randomTurn(),
-      score: s.score + rowScore(rows.length) * s.level,
-      lines: s.lines + rows.length,
-      clearedRows: rows,
-      landed: anyDropped ? landed : null,
-      drops: anyDropped ? drops : const [],
-      beforeClear: rows.isEmpty ? null : dropped,
+      score: s.score + points,
+      lines: s.lines + lines,
+      clearedRows: firstRows,
+      chain: chain,
+      beforeClear: chain > 0 ? landed : null,
       falls: falls,
       status: board.fits(spawned) ? GameStatus.playing : GameStatus.over,
     );

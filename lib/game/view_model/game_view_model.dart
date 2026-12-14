@@ -131,14 +131,15 @@ class GameViewModel extends ChangeNotifier {
   /// Sound and haptics for one change, fired together on the frame it
   /// happens and only where they carry meaning: the player's own rotate or
   /// hard drop, then what the board did as a result. The biggest outcome
-  /// wins (game over, four lines, a new level, a clear, a piece settling).
+  /// wins (game over, four lines or a chain, a new level, a clear, a piece
+  /// settling).
   void _feedback(GameState previous, GameState next, Sfx? command) {
     final ended = next.status == GameStatus.over && previous.status != GameStatus.over;
     final cleared = next.clearedRows.length;
     final settled = !identical(next.board, previous.board);
     final outcome = ended
         ? Sfx.gameOver
-        : cleared >= 4
+        : cleared >= 4 || next.chain >= 2
         ? Sfx.clearFour
         : next.level > previous.level
         ? Sfx.levelUp

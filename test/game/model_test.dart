@@ -59,30 +59,32 @@ void main() {
       expect(board.fits(const ActivePiece(o, row: 18, col: 1)), isTrue);
     });
 
-    test('pebbles with nothing beneath them fall until they rest on something', () {
-      final (board: after, :falls) = boardWith(['#.#.......', '..#.......', '#.........', '.#........']).settle();
-      expect([after.at(19, 0), after.at(18, 0), after.at(17, 0)], [isNotNull, isNotNull, isNull]);
-      expect(after.at(19, 1), isNotNull, reason: 'already resting');
-      expect([after.at(19, 2), after.at(18, 2)], [isNotNull, isNotNull]);
-      expect(falls[19 * 10 + 0], 1);
+    test('a full line disappears and the pebbles above fall into the gaps beneath them', () {
+      final board = boardWith(['#.........', '.#........', '##########', '#.#.......']);
+      final (board: after, :rows, :falls) = board.clearRows();
+      expect(rows, [18]);
+      expect(after.at(18, 0), isNotNull, reason: 'fell two rows, through the gap at 17');
+      expect(after.at(18, 1), isNotNull, reason: 'fell one row into the cleared line');
+      expect(after.at(17, 0), isNull);
       expect(falls[18 * 10 + 0], 2);
-      expect(falls[19 * 10 + 1], 0);
-      expect(falls[19 * 10 + 2], 2);
+      expect(falls[18 * 10 + 1], 1);
+      expect([after.at(19, 0), after.at(19, 1), after.at(19, 2)], [isNotNull, isNull, isNotNull],
+          reason: 'pebbles below the cleared line never move');
+      expect(falls[19 * 10 + 0], 0);
     });
 
-    test('settling can remove rows; the pebbles above fall into the space', () {
-      final board = boardWith(['#.........', '##########', '##......##']);
-      expect(board.fullRows(), [18]);
-      final (board: after, :falls) = board.settle(removing: [18]);
+    test('pebbles never fall below the cleared line, even into a gap there', () {
+      final (board: after, rows: _, falls: _) = boardWith(['#.........', '##########', '.#########']).clearRows();
       expect(after.at(18, 0), isNotNull);
-      expect(falls[18 * 10 + 0], 1);
-      expect(after.at(19, 9), isNotNull);
-      expect(falls[19 * 10 + 9], 0, reason: 'pebbles below the removed row stay put');
-      expect([for (var r = 0; r < 20; r++) for (var c = 0; c < 10; c++) after.at(r, c)].nonNulls, hasLength(5));
+      expect(after.at(19, 0), isNull, reason: 'the gap below the cleared line stays open');
     });
 
-    test('a board with no full rows has none to clear', () {
-      expect(boardWith(['#########.']).fullRows(), isEmpty);
+    test('no full rows returns the same board', () {
+      final board = boardWith(['#########.']);
+      final result = board.clearRows();
+      expect(identical(result.board, board), isTrue);
+      expect(result.rows, isEmpty);
+      expect(result.falls, isEmpty);
     });
   });
 
@@ -208,37 +210,58 @@ void main() {
       expect(s.score, 0);
     });
 
-    test('pebbles of a landing piece with nothing beneath them drop', () {
+    test('a landing piece stays whole when it clears no line', () {
       // A cross landing on the floor: its two arms hang over open cells.
       final s = stateWith(boardWith([]), const ActivePiece(PieceType.cross, row: 17, col: 0));
       final after = game.lock(s);
-      expect([after.board.at(19, 0), after.board.at(19, 2)], [PieceType.cross, PieceType.cross]);
-      expect([after.board.at(18, 0), after.board.at(18, 2)], [isNull, isNull]);
-      expect([for (var r = 17; r < 20; r++) after.board.at(r, 1)], everyElement(PieceType.cross));
-      expect(after.landed!.at(18, 0), PieceType.cross, reason: 'the board as the piece landed');
-      expect(after.drops[19 * 10 + 0], 1);
-      expect(after.beforeClear, isNull, reason: 'nothing cleared');
-      final moved = game.moveLeft(after);
-      expect(moved.landed, isNull, reason: 'landing details mark only the lock itself');
-      expect(moved.drops, isEmpty);
+      expect([after.board.at(18, 0), after.board.at(18, 2)], [PieceType.cross, PieceType.cross]);
+      expect([after.board.at(19, 0), after.board.at(19, 2)], [isNull, isNull], reason: 'the gaps stay open');
+      expect((after.chain, after.beforeClear, after.falls), (0, null, const <int>[]));
     });
 
-    test('a line completed by dropping pebbles clears, and the pebbles above fall in', () {
-      // The cross's right arm drops into the last gap of row 19.
+    test('pebbles that fall to fill the cleared line can complete it again, as a chain', () {
+      // The pillar completes row 18. When it clears, row 17 drops into it
+      // and the pebble at the top right falls through row 17's gap to fill
+      // the last space, so row 18 clears again. Row 19 never moves.
       final s = stateWith(
-        boardWith(['#.........', '###.######']),
-        const ActivePiece(PieceType.cross, row: 16, col: 2),
+        boardWith(['.........#', '#########.', '##.....###', '#.########']),
+        const ActivePiece(PieceType.pillar, row: 16, col: 2),
       );
       final after = game.lock(s);
-      expect(after.lines, 1);
-      expect(after.clearedRows, [19]);
-      expect(after.beforeClear!.at(19, 3), PieceType.cross);
-      expect(after.board.at(19, 0), isNotNull, reason: 'the pebble above fell into the space');
-      expect(after.falls[19 * 10 + 0], 1);
-      expect(after.score, 100);
+      expect(after.chain, 2);
+      expect(after.lines, 2);
+      expect(after.clearedRows, [18], reason: 'the rows of the first clear');
+      expect(after.score, 100 * 1 + 100 * 2, reason: 'the second clear of a chain scores double');
+      expect(after.beforeClear!.at(18, 2), PieceType.pillar, reason: 'the board as the piece landed');
+      expect([for (var c = 0; c < 10; c++) after.board.at(19, c) != null].where((x) => x), hasLength(9));
+      expect(after.board.at(19, 1), isNull);
+      expect([for (var r = 0; r < 19; r++) for (var c = 0; c < 10; c++) after.board.at(r, c)].nonNulls, isEmpty);
+      final moved = game.moveLeft(after);
+      expect(moved.chain, 0, reason: 'clear details mark only the lock that set them off');
+      expect(moved.beforeClear, isNull);
+      expect(moved.falls, isEmpty);
     });
 
-    test('five rows can clear at once; each row past four still scores', () {
+    test('falls add up across a chain', () {
+      // Row 18 clears and row 17 drops in, filling it again with the pebble
+      // from row 15. The pebble at row 14 falls 3 rows in the first clear
+      // and 1 more in the second, ending on row 18.
+      final s = stateWith(
+        boardWith(['.....#....', '#.........', '..........', '.#########', '##.....###', '.#########']),
+        const ActivePiece(PieceType.pillar, row: 16, col: 2),
+      );
+      final after = game.lock(s);
+      expect(after.chain, 2);
+      expect(after.board.at(18, 5), isNotNull);
+      expect(after.falls[18 * 10 + 5], 4);
+    });
+
+    test('a plain clear is a chain of one', () {
+      final after = game.hardDrop(stateWith(boardWith(['##.....###']), ActivePiece.spawn(PieceType.pillar, 10)));
+      expect(after.chain, 1);
+    });
+
+    test('falling pebbles can fill more than four rows; each extra row still scores', () {
       expect(Game.rowScore(4), 800);
       expect(Game.rowScore(5), 1000);
     });

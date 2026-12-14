@@ -129,10 +129,9 @@ void _paintMark(Canvas canvas, Rect r, PieceType type) {
 }
 
 /// Paints the well: empty cells, settled pebbles, the ghost and the
-/// falling piece. After a lock, [settle] runs from 0 to 1 through up to
-/// three steps: pebbles of the piece with nothing beneath them drop, a full
-/// line fades and shrinks away, and the pebbles above it fall into place.
-/// After a clear the falling piece and its ghost stay hidden until then.
+/// falling piece. After a clear, [settle] runs from 0 to 1: first the full
+/// line fades and shrinks away, then the pebbles above it fall into place.
+/// The falling piece and its ghost stay hidden until they have landed.
 class BoardPainter extends CustomPainter {
   BoardPainter({
     required this.state,
@@ -162,20 +161,15 @@ class BoardPainter extends CustomPainter {
     final t = settle.value;
     final before = state.beforeClear;
     final clearing = before != null && t < 1;
-    final dropEnd = state.landed == null ? 0.0 : (before == null ? 1.0 : 0.2);
-    final vanishEnd = dropEnd + 0.3;
+    const vanishEnd = 0.35;
     var shown = board;
     double Function(int i) liftOf = (_) => 0;
     var fading = const <int>[];
     var fade = 0.0;
-    if (t < dropEnd) {
-      final p = Curves.easeIn.transform(t / dropEnd);
-      shown = before ?? board;
-      liftOf = (i) => state.drops[i] * (1 - p);
-    } else if (clearing && t < vanishEnd) {
+    if (clearing && t < vanishEnd) {
       shown = before;
       fading = state.clearedRows;
-      fade = (t - dropEnd) / (vanishEnd - dropEnd);
+      fade = t / vanishEnd;
     } else if (clearing) {
       final p = Curves.easeIn.transform((t - vanishEnd) / (1 - vanishEnd));
       liftOf = (i) => state.falls[i] * (1 - p);
