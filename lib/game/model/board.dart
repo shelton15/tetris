@@ -11,13 +11,13 @@ class Board {
   Board._(this.width, this.height, this._cells);
 
   /// Builds a board from rows of text, top row first: `.` is empty, any other
-  /// character is a settled block (stored as [PieceType.o]). The width
+  /// character is a settled block (stored as [PieceType.wedge]). The width
   /// is the first row's length. Test helper.
   factory Board.fromRows(List<String> rows) {
     final width = rows.first.length;
     final cells = <PieceType?>[
       for (final row in rows)
-        for (var c = 0; c < width; c++) row[c] == '.' ? null : PieceType.o,
+        for (var c = 0; c < width; c++) row[c] == '.' ? null : PieceType.wedge,
     ];
     return Board._(width, rows.length, cells);
   }

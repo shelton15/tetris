@@ -1,4 +1,5 @@
-/// The seven four-square shapes and their rotation states.
+/// Cairn's seven stones and their rotation states: two small three-square
+/// stones and five large five-square ones. No four-square shapes.
 ///
 /// Coordinates are `(row, col)` inside each shape's bounding box, row 0 at
 /// the top. Rotation states are derived by turning the spawn state clockwise
@@ -8,13 +9,26 @@ library;
 typedef Cell = ({int row, int col});
 
 enum PieceType {
-  i(4, [(row: 1, col: 0), (row: 1, col: 1), (row: 1, col: 2), (row: 1, col: 3)]),
-  o(2, [(row: 0, col: 0), (row: 0, col: 1), (row: 1, col: 0), (row: 1, col: 1)]),
-  t(3, [(row: 0, col: 1), (row: 1, col: 0), (row: 1, col: 1), (row: 1, col: 2)]),
-  s(3, [(row: 0, col: 1), (row: 0, col: 2), (row: 1, col: 0), (row: 1, col: 1)]),
-  z(3, [(row: 0, col: 0), (row: 0, col: 1), (row: 1, col: 1), (row: 1, col: 2)]),
-  j(3, [(row: 0, col: 0), (row: 1, col: 0), (row: 1, col: 1), (row: 1, col: 2)]),
-  l(3, [(row: 0, col: 2), (row: 1, col: 0), (row: 1, col: 1), (row: 1, col: 2)]);
+  /// Three in a row.
+  pebble(3, [(row: 1, col: 0), (row: 1, col: 1), (row: 1, col: 2)]),
+
+  /// Three in a corner.
+  wedge(2, [(row: 0, col: 0), (row: 1, col: 0), (row: 1, col: 1)]),
+
+  /// Five in a U, open at the top.
+  arch(3, [(row: 0, col: 0), (row: 0, col: 2), (row: 1, col: 0), (row: 1, col: 1), (row: 1, col: 2)]),
+
+  /// Five in a plus.
+  cross(3, [(row: 0, col: 1), (row: 1, col: 0), (row: 1, col: 1), (row: 1, col: 2), (row: 2, col: 1)]),
+
+  /// A square of four with one more below.
+  hook(3, [(row: 0, col: 0), (row: 0, col: 1), (row: 1, col: 0), (row: 1, col: 1), (row: 2, col: 0)]),
+
+  /// Four in a row with one more raised at the end.
+  ledge(4, [(row: 0, col: 3), (row: 1, col: 0), (row: 1, col: 1), (row: 1, col: 2), (row: 1, col: 3)]),
+
+  /// Five in a row.
+  pillar(5, [(row: 2, col: 0), (row: 2, col: 1), (row: 2, col: 2), (row: 2, col: 3), (row: 2, col: 4)]);
 
   const PieceType(this.boxSize, this._spawnCells);
 

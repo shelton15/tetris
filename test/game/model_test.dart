@@ -10,16 +10,17 @@ import 'package:tetris/game/model/piece_bag.dart';
 Board boardWith(List<String> bottom) =>
     Board.fromRows([for (var i = 0; i < 20 - bottom.length; i++) '..........', ...bottom]);
 
-GameState stateWith(Board board, ActivePiece active, {PieceType next = PieceType.t}) =>
+GameState stateWith(Board board, ActivePiece active, {PieceType next = PieceType.arch}) =>
     GameState(board: board, active: active, next: next);
 
 void main() {
   group('PieceType', () {
-    test('every rotation has 4 cells inside its box', () {
+    test('every stone has 3 or 5 cells, inside its box in every rotation', () {
       for (final type in PieceType.values) {
+        expect(type.cells(0).length, anyOf(3, 5), reason: 'no four-square shapes');
         for (var r = 0; r < 4; r++) {
           final cells = type.cells(r);
-          expect(cells.toSet(), hasLength(4), reason: '$type r$r');
+          expect(cells.toSet(), hasLength(type.cells(0).length), reason: '$type r$r');
           for (final c in cells) {
             expect(c.row, inInclusiveRange(0, type.boxSize - 1));
             expect(c.col, inInclusiveRange(0, type.boxSize - 1));
@@ -34,22 +35,22 @@ void main() {
       }
     });
 
-    test('non-O shapes have distinct rotation states', () {
-      expect(PieceType.t.cells(1).toSet(), isNot(PieceType.t.cells(0).toSet()));
-      expect(PieceType.i.cells(1), [(row: 0, col: 2), (row: 1, col: 2), (row: 2, col: 2), (row: 3, col: 2)]);
+    test('stones have distinct rotation states', () {
+      expect(PieceType.arch.cells(1).toSet(), isNot(PieceType.arch.cells(0).toSet()));
+      expect(PieceType.pillar.cells(1), [for (var r = 0; r < 5; r++) (row: r, col: 2)]);
     });
 
     test('spawn is centred', () {
-      expect(ActivePiece.spawn(PieceType.i, 10).col, 3);
-      expect(ActivePiece.spawn(PieceType.o, 10).col, 4);
-      expect(ActivePiece.spawn(PieceType.t, 10).col, 3);
+      expect(ActivePiece.spawn(PieceType.pillar, Board.columns).col, 3);
+      expect(ActivePiece.spawn(PieceType.wedge, Board.columns).col, 4);
+      expect(ActivePiece.spawn(PieceType.arch, Board.columns).col, 4);
     });
   });
 
   group('Board', () {
     test('fits rejects walls, floor and settled blocks', () {
       final board = boardWith(['#.........']);
-      const o = PieceType.o;
+      const o = PieceType.wedge;
       expect(board.fits(const ActivePiece(o, row: 0, col: 0)), isTrue);
       expect(board.fits(const ActivePiece(o, row: 0, col: -1)), isFalse);
       expect(board.fits(const ActivePiece(o, row: 0, col: 9)), isFalse);
@@ -123,13 +124,13 @@ void main() {
     test('every orientation of every shape fits at the spawn point', () {
       for (final type in PieceType.values) {
         for (var r = 0; r < 4; r++) {
-          expect(Board.empty().fits(ActivePiece.spawn(type, 10, rotation: r)), isTrue, reason: '$type turn $r');
+          expect(Board.empty().fits(ActivePiece.spawn(type, Board.columns, rotation: r)), isTrue, reason: '$type turn $r');
         }
       }
     });
 
     test('moves are blocked by walls', () {
-      var s = stateWith(Board.empty(), const ActivePiece(PieceType.o, row: 0, col: 0));
+      var s = stateWith(Board.empty(), const ActivePiece(PieceType.wedge, row: 0, col: 0));
       s = game.moveLeft(s);
       expect(s.active.col, 0);
       s = game.moveRight(s);
@@ -137,47 +138,47 @@ void main() {
     });
 
     test('rotation kicks off the wall', () {
-      // Vertical I hugging the right wall: rotating flat needs a nudge left.
-      final s = stateWith(Board.empty(), const ActivePiece(PieceType.i, row: 5, col: 8, rotation: 1));
+      // Upright pillar hugging the right wall: laying it flat needs a nudge left.
+      final s = stateWith(Board.empty(), const ActivePiece(PieceType.pillar, row: 5, col: 8, rotation: 1));
       final r = game.rotate(s);
       expect(r.active.rotation, 2);
-      expect(r.active.col, 7);
+      expect(r.active.col, 6);
       expect(r.board.fits(r.active), isTrue);
     });
 
     test('rotation is refused when no kick fits', () {
       // Vertical I in a 1-wide shaft: no flat position fits anywhere.
       final shaft = Board.fromRows([for (var i = 0; i < 20; i++) '####.#####']);
-      final s = stateWith(shaft, const ActivePiece(PieceType.i, row: 4, col: 2, rotation: 1));
+      final s = stateWith(shaft, const ActivePiece(PieceType.pillar, row: 4, col: 2, rotation: 1));
       expect(game.rotate(s), same(s));
     });
 
     test('hard drop locks, clears a line and scores', () {
-      final s = stateWith(boardWith(['###....###']), ActivePiece.spawn(PieceType.i, 10), next: PieceType.o);
+      final s = stateWith(boardWith(['##.....###']), ActivePiece.spawn(PieceType.pillar, 10), next: PieceType.wedge);
       final after = game.hardDrop(s);
       expect(after.lines, 1);
       expect(after.clearedRows, [19]);
       expect(game.moveLeft(after).clearedRows, isEmpty);
       expect(after.score, 100, reason: 'only the cleared row scores');
-      expect(after.active.type, PieceType.o);
+      expect(after.active.type, PieceType.wedge);
       expect(after.board.at(19, 0), isNull, reason: 'the full row was removed');
     });
 
     test('tick falls, then waits on the floor until locked', () {
-      var s = stateWith(boardWith([]), const ActivePiece(PieceType.o, row: 17, col: 0));
+      var s = stateWith(boardWith([]), const ActivePiece(PieceType.wedge, row: 17, col: 0));
       s = game.tick(s);
       expect(s.active.row, 18);
       expect(s.isGrounded, isTrue);
       expect(game.tick(s), same(s));
       expect(game.softDrop(s), same(s), reason: 'soft drop never locks');
       s = game.lock(s);
-      expect(s.board.at(19, 0), PieceType.o);
-      expect(s.active.type, PieceType.t);
+      expect(s.board.at(19, 0), PieceType.wedge);
+      expect(s.active.type, PieceType.arch);
     });
 
     test('game ends when the next piece cannot spawn', () {
       final board = Board.fromRows(['..........', '....##....', for (var i = 0; i < 18; i++) '..........']);
-      final s = stateWith(board, const ActivePiece(PieceType.o, row: 18, col: 0), next: PieceType.o);
+      final s = stateWith(board, const ActivePiece(PieceType.wedge, row: 18, col: 0), next: PieceType.wedge);
       final over = game.lock(game.tick(s));
       expect(over.status, GameStatus.over);
       expect(game.moveLeft(over), same(over));
@@ -199,18 +200,18 @@ void main() {
     });
 
     test('moving and dropping without clearing scores nothing', () {
-      var s = stateWith(Board.empty(), ActivePiece.spawn(PieceType.t, 10));
+      var s = stateWith(Board.empty(), ActivePiece.spawn(PieceType.arch, Board.columns));
       s = game.softDrop(game.softDrop(game.moveLeft(s)));
       s = game.hardDrop(s);
       expect(s.score, 0);
     });
 
     test('a clear lets loose stones settle, and a row they fill clears as a chain', () {
-      // The I piece fills row 18. Once it clears, the stone at the top right
+      // The pillar fills row 18. Once it clears, the stone at the top right
       // falls into the gap at the end of row 19, which then clears too.
       final s = stateWith(
-        boardWith(['.........#', '###....###', '#########.']),
-        ActivePiece.spawn(PieceType.i, 10),
+        boardWith(['.........#', '##.....###', '#########.']),
+        ActivePiece.spawn(PieceType.pillar, 10),
       );
       final after = game.hardDrop(s);
       expect(after.chain, 2);
@@ -222,7 +223,7 @@ void main() {
     });
 
     test('a plain clear is a chain of one', () {
-      final after = game.hardDrop(stateWith(boardWith(['###....###']), ActivePiece.spawn(PieceType.i, 10)));
+      final after = game.hardDrop(stateWith(boardWith(['##.....###']), ActivePiece.spawn(PieceType.pillar, 10)));
       expect(after.chain, 1);
     });
 
@@ -232,7 +233,7 @@ void main() {
     });
 
     test('score multiplies by level', () {
-      final s = stateWith(boardWith(['###....###']), ActivePiece.spawn(PieceType.i, 10)).copyWith(lines: 20);
+      final s = stateWith(boardWith(['##.....###']), ActivePiece.spawn(PieceType.pillar, 10)).copyWith(lines: 20);
       final after = game.hardDrop(s);
       expect(after.score, 100 * 3);
     });

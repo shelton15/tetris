@@ -2,8 +2,8 @@ import 'dart:math';
 
 import 'piece.dart';
 
-/// Deals pieces from shuffled bags of all seven, so no shape is ever absent
-/// for more than 12 pieces in a row.
+/// Deals pieces from shuffled bags holding one of each shape, so no shape
+/// is ever absent for long.
 class PieceBag {
   PieceBag([Random? random]) : _random = random ?? Random();
 

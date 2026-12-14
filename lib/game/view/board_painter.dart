@@ -20,13 +20,13 @@ class BoardColors {
   final Color flash;
 
   static const Map<PieceType, Color> pieces = {
-    PieceType.i: Color(0xFF5B8DEF), // periwinkle
-    PieceType.o: Color(0xFFE86A92), // rose
-    PieceType.t: Color(0xFF3FBF9B), // mint
-    PieceType.s: Color(0xFFF0A23B), // amber
-    PieceType.z: Color(0xFF8C7CF0), // lavender
-    PieceType.j: Color(0xFFEE7B57), // coral
-    PieceType.l: Color(0xFF38AED6), // sky
+    PieceType.pebble: Color(0xFF5B8DEF), // periwinkle
+    PieceType.wedge: Color(0xFFE86A92), // rose
+    PieceType.arch: Color(0xFF3FBF9B), // mint
+    PieceType.cross: Color(0xFFF0A23B), // amber
+    PieceType.hook: Color(0xFF8C7CF0), // lavender
+    PieceType.ledge: Color(0xFFEE7B57), // coral
+    PieceType.pillar: Color(0xFF38AED6), // sky
   };
 }
 
@@ -56,19 +56,19 @@ void _paintMark(Canvas canvas, Rect r, PieceType type) {
     ..strokeCap = StrokeCap.round
     ..style = PaintingStyle.stroke;
   switch (type) {
-    case PieceType.i:
+    case PieceType.pebble:
       canvas.drawLine(c.translate(-s, 0), c.translate(s, 0), paint);
-    case PieceType.o:
+    case PieceType.wedge:
       canvas.drawRect(Rect.fromCenter(center: c, width: s * 1.6, height: s * 1.6), paint);
-    case PieceType.t:
+    case PieceType.arch:
       canvas.drawCircle(c, s * 0.55, paint..style = PaintingStyle.fill);
-    case PieceType.s:
+    case PieceType.cross:
       canvas.drawLine(c.translate(-s, s), c.translate(s, -s), paint);
-    case PieceType.z:
+    case PieceType.hook:
       canvas.drawLine(c.translate(-s, -s), c.translate(s, s), paint);
-    case PieceType.j:
+    case PieceType.ledge:
       canvas.drawLine(c.translate(0, -s), c.translate(0, s), paint);
-    case PieceType.l:
+    case PieceType.pillar:
       canvas.drawCircle(c, s * 0.85, paint);
   }
 }

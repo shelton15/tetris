@@ -20,16 +20,16 @@ import 'package:tetris/settings/settings_screen.dart';
 
 GameViewModel seededViewModel() => GameViewModel(game: Game(random: Random(7)));
 
-/// Starts every game with the bottom row one I-piece short of full, so the
+/// Starts every game with the bottom row one pillar short of full, so the
 /// first hard drop clears a line and the game has a real score.
 class _OneLineGame extends Game {
   _OneLineGame() : super(random: Random(7));
 
   @override
   GameState start({int width = Board.columns, int height = Board.rows}) => GameState(
-    board: Board.fromRows([for (var i = 0; i < height - 1; i++) '.' * width, '###....####']),
-    active: ActivePiece.spawn(PieceType.i, width),
-    next: PieceType.o,
+    board: Board.fromRows([for (var i = 0; i < height - 1; i++) '.' * width, '###.....###']),
+    active: ActivePiece.spawn(PieceType.pillar, width),
+    next: PieceType.wedge,
   );
 }
 

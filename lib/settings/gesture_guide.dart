@@ -274,9 +274,9 @@ class _DemoPainter extends CustomPainter {
         if (t >= moveTo) row = rows - 2;
     }
 
-    final piece = ActivePiece(PieceType.t, row: row, col: col, rotation: rotation);
+    final piece = ActivePiece(PieceType.arch, row: row, col: col, rotation: rotation);
     for (final c in piece.cells) {
-      paintBlock(canvas, Rect.fromLTWH(c.col * cell, c.row * cell, cell, cell), PieceType.t);
+      paintBlock(canvas, Rect.fromLTWH(c.col * cell, c.row * cell, cell, cell), PieceType.arch);
     }
 
     // Fingertip: fades in, presses, travels, lifts, fades out.
