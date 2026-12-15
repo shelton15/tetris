@@ -506,4 +506,28 @@ void main() {
       expect(restored.controls, ControlScheme.buttons);
     });
   });
+
+  group('Best score target', () {
+    testWidgets('shows the best to beat, then "New best" once passed', (tester) async {
+      SharedPreferences.setMockInitialValues({'high_score': 10});
+      final vm = scoringViewModel();
+      await pumpScreen(tester, vm);
+      await tester.pump();
+      expect(find.text('Best'), findsOneWidget);
+      expect(find.text('10'), findsOneWidget);
+
+      vm.hardDrop(); // clears the bottom row
+      await tester.pump(GameViewModel.settleDelay);
+      expect(vm.state.score, greaterThan(10));
+      expect(find.text('New best'), findsOneWidget);
+      expect(find.text(formatScore(vm.state.score)), findsWidgets);
+    });
+
+    testWidgets('a first game has no best yet', (tester) async {
+      await pumpScreen(tester, seededViewModel());
+      await tester.pump();
+      expect(find.text('Best'), findsOneWidget);
+      expect(find.text('–'), findsOneWidget);
+    });
+  });
 }

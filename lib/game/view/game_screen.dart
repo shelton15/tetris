@@ -222,6 +222,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                     padding: const EdgeInsets.fromLTRB(20, 8, 8, 12),
                     child: _ScoreBar(
                       state: state,
+                      highScore: _vm.highScore,
                       isApple: _isApple,
                       onPause: _vm.pause,
                       onSettings: _openSettings,
@@ -345,12 +346,14 @@ String _progressLine(GameState s) => 'Level ${s.level} · ${s.lines} ${s.lines =
 class _ScoreBar extends StatelessWidget {
   const _ScoreBar({
     required this.state,
+    required this.highScore,
     required this.isApple,
     required this.onPause,
     required this.onSettings,
   });
 
   final GameState state;
+  final int highScore;
   final bool isApple;
   final VoidCallback onPause;
   final VoidCallback onSettings;
@@ -386,6 +389,8 @@ class _ScoreBar extends StatelessWidget {
             ),
           ),
         ),
+        _BestTarget(score: state.score, best: highScore),
+        const SizedBox(width: 12),
         Semantics(
           label: 'Next piece',
           child: SizedBox(
@@ -408,6 +413,68 @@ class _ScoreBar extends StatelessWidget {
           icon: Icon(isApple ? CupertinoIcons.pause_fill : Icons.pause_rounded),
         ),
       ],
+    );
+  }
+}
+
+/// The score to beat, shown while playing: the saved best with a slim track
+/// filling as the current score closes in, then "New best" once it is passed.
+class _BestTarget extends StatelessWidget {
+  const _BestTarget({required this.score, required this.best});
+
+  final int score;
+  final int best;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final beaten = best > 0 && score > best;
+    final accent = beaten ? colors.primary : colors.onSurfaceVariant;
+    return Semantics(
+      liveRegion: beaten,
+      label: beaten
+          ? 'New best score'
+          : best == 0
+          ? 'No best score yet'
+          : 'Best score ${formatScore(best)}',
+      excludeSemantics: true,
+      child: IntrinsicWidth(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              beaten ? 'New best' : 'Best',
+              textAlign: TextAlign.end,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: accent,
+                fontWeight: beaten ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+            Text(
+              best == 0 ? '–' : formatScore(beaten ? score : best),
+              textAlign: TextAlign.end,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: beaten ? colors.primary : colors.onSurface,
+                fontFeatures: _tabular,
+              ),
+            ),
+            const SizedBox(height: 4),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: SizedBox(
+                height: 3,
+                child: LinearProgressIndicator(
+                  value: best == 0 ? 0 : math.min(1, score / best),
+                  backgroundColor: colors.surfaceContainerHighest,
+                  color: beaten ? colors.primary : colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
