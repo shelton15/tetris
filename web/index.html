@@ -189,6 +189,12 @@
             active.postMessage({ cache: performance.getEntriesByType('resource').map((e) => e.name) });
           keepLoaded();
           setTimeout(keepLoaded, 10000);
+          // Coming back to the app: bring the offline copy up to date.
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && navigator.onLine) {
+              (navigator.serviceWorker.controller || active).postMessage({ refresh: true });
+            }
+          });
         } catch (error) {
           console.warn('Offline play unavailable:', error);
         }

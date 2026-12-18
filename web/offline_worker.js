@@ -36,8 +36,13 @@ self.addEventListener('activate', (event) => {
 });
 
 // The page sends the files it loaded before this worker was in control
-// (the first visit), so they are kept too.
+// (the first visit), so they are kept too. It also asks for a refresh each
+// time it comes back to the foreground.
 self.addEventListener('message', (event) => {
+  if (event.data && event.data.refresh) {
+    event.waitUntil(refresh());
+    return;
+  }
   const urls = event.data && event.data.cache;
   if (!Array.isArray(urls)) return;
   event.waitUntil(
@@ -74,6 +79,32 @@ self.addEventListener('fetch', (event) => {
   );
   event.respondWith(networkFirst(request, network));
 });
+
+// An installed app is often resumed rather than reloaded, so it may never
+// fetch a new deploy and the kept copy goes stale. This fetches every kept
+// file again, past the browser's HTTP cache, and replaces the kept copy
+// only once all of them have arrived: a dropped connection can never leave
+// old and new app files mixed.
+let refreshing = null;
+function refresh() {
+  refreshing ??= (async () => {
+    try {
+      const cache = await caches.open(CACHE);
+      const fresh = [];
+      for (const request of await cache.keys()) {
+        const response = await fetch(request.url, { cache: 'no-cache' });
+        if (response.status !== 200) return;
+        fresh.push([request, response]);
+      }
+      for (const [request, response] of fresh) await cache.put(request, response);
+    } catch (_) {
+      // Offline: keep what we have.
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
 
 async function networkFirst(request, network) {
   try {
