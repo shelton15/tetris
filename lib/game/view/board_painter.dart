@@ -67,14 +67,28 @@ RRect stoneShape(Rect r, PieceType type) {
   );
 }
 
+/// Warm light around a keystone pebble, and the colour of its mark.
+const keystoneGlow = Color(0xFFFFC94D);
+const _keystoneMark = Color(0xFFFFF6DC);
+
 /// Draws one stone: a soft contact shadow, a domed body lit from the upper
-/// left, a few flecks, a highlight, and its shape's mark.
-void paintBlock(Canvas canvas, Rect cell, PieceType type) {
+/// left, a few flecks, a highlight, and its shape's mark. A [keystone]
+/// glows warmly and carries a bright diamond instead of the mark.
+void paintBlock(Canvas canvas, Rect cell, PieceType type, {bool keystone = false}) {
   final gap = math.max(1.0, cell.width * 0.06);
   final r = cell.deflate(gap);
   final w = r.width;
   final base = BoardColors.pieces[type]!;
   final shape = stoneShape(r, type);
+
+  if (keystone) {
+    canvas.drawRRect(
+      shape.inflate(w * 0.04),
+      Paint()
+        ..color = keystoneGlow.withValues(alpha: 0.85)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, math.max(1.0, w * 0.14)),
+    );
+  }
 
   canvas.drawRRect(shape.shift(Offset(0, w * 0.06)), Paint()..color = const Color(0x40000000));
   canvas.drawRRect(
@@ -99,7 +113,36 @@ void paintBlock(Canvas canvas, Rect cell, PieceType type) {
       ..color = const Color(0x38FFFFFF)
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, math.max(0.5, w * 0.04)),
   );
-  _paintMark(canvas, r, type);
+  if (keystone) {
+    canvas.drawRRect(
+      shape.deflate(w * 0.03),
+      Paint()
+        ..color = keystoneGlow
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.0, w * 0.07),
+    );
+    _paintKeystoneMark(canvas, r);
+  } else {
+    _paintMark(canvas, r, type);
+  }
+}
+
+void _paintKeystoneMark(Canvas canvas, Rect r) {
+  final c = r.center;
+  final s = r.width * 0.26;
+  final diamond = Path()
+    ..moveTo(c.dx, c.dy - s)
+    ..lineTo(c.dx + s * 0.72, c.dy)
+    ..lineTo(c.dx, c.dy + s)
+    ..lineTo(c.dx - s * 0.72, c.dy)
+    ..close();
+  canvas.drawPath(
+    diamond,
+    Paint()
+      ..color = keystoneGlow
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, math.max(0.5, r.width * 0.06)),
+  );
+  canvas.drawPath(diamond, Paint()..color = _keystoneMark);
 }
 
 void _paintMark(Canvas canvas, Rect r, PieceType type) {
@@ -130,7 +173,8 @@ void _paintMark(Canvas canvas, Rect r, PieceType type) {
 
 /// Paints the well: empty cells, settled pebbles, the ghost and the
 /// falling piece. After a clear, [settle] runs from 0 to 1: first the full
-/// line fades and shrinks away, then the pebbles above it fall into place.
+/// line, and any column a keystone took with it, fades and shrinks away,
+/// then the pebbles above fall into place.
 /// The falling piece and its ghost stay hidden until they have landed.
 class BoardPainter extends CustomPainter {
   BoardPainter({
@@ -164,23 +208,26 @@ class BoardPainter extends CustomPainter {
     const vanishEnd = 0.35;
     var shown = board;
     double Function(int i) liftOf = (_) => 0;
-    var fading = const <int>[];
+    var fadingRows = const <int>[];
+    var fadingColumns = const <int>[];
     var fade = 0.0;
     if (clearing && t < vanishEnd) {
       shown = before;
-      fading = state.clearedRows;
+      fadingRows = state.clearedRows;
+      fadingColumns = state.clearedColumns;
       fade = t / vanishEnd;
     } else if (clearing) {
       final p = Curves.easeIn.transform((t - vanishEnd) / (1 - vanishEnd));
       liftOf = (i) => state.falls[i] * (1 - p);
     }
+    bool fading(int row, int col) => fadingRows.contains(row) || fadingColumns.contains(col);
 
     // An empty socket shows wherever no pebble rests.
     final empty = Paint()..color = colors.emptyCell;
     for (var row = 0; row < shown.height; row++) {
       for (var col = 0; col < shown.width; col++) {
         final i = row * shown.width + col;
-        if (shown.at(row, col) != null && liftOf(i) == 0 && !fading.contains(row)) continue;
+        if (shown.at(row, col) != null && liftOf(i) == 0 && !fading(row, col)) continue;
         final r = rectAt(row, col).deflate(math.max(1.0, cell * 0.06));
         canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(r.width * 0.3)), empty);
       }
@@ -191,19 +238,29 @@ class BoardPainter extends CustomPainter {
         final type = shown.at(row, col);
         if (type == null) continue;
         final rect = rectAt(row - liftOf(row * shown.width + col), col);
-        if (!fading.contains(row)) {
-          paintBlock(canvas, rect, type);
+        final keystone = shown.isKeystone(row, col);
+        if (!fading(row, col)) {
+          paintBlock(canvas, rect, type, keystone: keystone);
           continue;
         }
         final scale = 1 - 0.5 * Curves.easeIn.transform(fade);
-        canvas.saveLayer(rect, Paint()..color = Color.fromRGBO(0, 0, 0, 1 - fade));
-        paintBlock(canvas, Rect.fromCenter(center: rect.center, width: cell * scale, height: cell * scale), type);
+        canvas.saveLayer(rect.inflate(cell * 0.2), Paint()..color = Color.fromRGBO(0, 0, 0, 1 - fade));
+        paintBlock(
+          canvas,
+          Rect.fromCenter(center: rect.center, width: cell * scale, height: cell * scale),
+          type,
+          keystone: keystone,
+        );
         canvas.restore();
       }
     }
     final light = Paint()..color = colors.flash.withValues(alpha: 0.35 * (1 - fade));
-    for (final row in fading) {
+    for (final row in fadingRows) {
       canvas.drawRect(Rect.fromLTWH(0, row * cell, shown.width * cell, cell), light);
+    }
+    final glow = Paint()..color = keystoneGlow.withValues(alpha: 0.2 * (1 - fade));
+    for (final col in fadingColumns) {
+      canvas.drawRect(Rect.fromLTWH(col * cell, 0, cell, shown.height * cell), glow);
     }
 
     if (clearing || state.status == GameStatus.over) return;
@@ -217,8 +274,9 @@ class BoardPainter extends CustomPainter {
         canvas.drawRRect(stoneShape(r, state.active.type), ghostPaint);
       }
     }
+    final key = state.active.keystoneCell;
     for (final c in state.active.cells) {
-      paintBlock(canvas, rectAt(c.row, c.col), state.active.type);
+      paintBlock(canvas, rectAt(c.row, c.col), state.active.type, keystone: c == key);
     }
   }
 
@@ -230,10 +288,13 @@ class BoardPainter extends CustomPainter {
 /// The small preview of the next shape, turned the way it will appear and
 /// centred in a 4×2 box; upright shapes scale down to fit its height.
 class NextPiecePainter extends CustomPainter {
-  const NextPiecePainter(this.type, [this.rotation = 0]);
+  const NextPiecePainter(this.type, [this.rotation = 0, this.keystone]);
 
   final PieceType type;
   final int rotation;
+
+  /// Index into [type]'s cells of the keystone pebble, if any.
+  final int? keystone;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -244,15 +305,17 @@ class NextPiecePainter extends CustomPainter {
     final cols = cells.map((c) => c.col).reduce(math.max) - minCol + 1;
     final cell = math.min(size.width / math.max(4, cols), size.height / math.max(2, rows));
     final origin = Offset((size.width - cols * cell) / 2, (size.height - rows * cell) / 2);
-    for (final c in cells) {
+    for (final (i, c) in cells.indexed) {
       paintBlock(
         canvas,
         Rect.fromLTWH(origin.dx + (c.col - minCol) * cell, origin.dy + (c.row - minRow) * cell, cell, cell),
         type,
+        keystone: i == keystone,
       );
     }
   }
 
   @override
-  bool shouldRepaint(NextPiecePainter old) => old.type != type || old.rotation != rotation;
+  bool shouldRepaint(NextPiecePainter old) =>
+      old.type != type || old.rotation != rotation || old.keystone != keystone;
 }

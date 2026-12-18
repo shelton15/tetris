@@ -13,10 +13,12 @@ class GameState {
     required this.active,
     required this.next,
     this.nextRotation = 0,
+    this.nextKeystone,
     this.score = 0,
     this.lines = 0,
     this.status = GameStatus.playing,
     this.clearedRows = const [],
+    this.clearedColumns = const [],
     this.chain = 0,
     this.beforeClear,
     this.falls = const [],
@@ -29,6 +31,9 @@ class GameState {
   /// exact moment of a clear.
   final List<int> clearedRows;
 
+  /// Columns that keystones in [clearedRows] removed, top to bottom, by the
+  /// same first clear. Empty on every other state.
+  final List<int> clearedColumns;
 
   /// How many clears the lock that produced this state set off: 1 for a
   /// plain clear, 2 or more when falling pebbles filled further rows, 0 on
@@ -48,6 +53,9 @@ class GameState {
 
   /// How [next] will be turned when it appears (0–3, clockwise).
   final int nextRotation;
+
+  /// Which pebble of [next] is a keystone (an index into its cells), or null.
+  final int? nextKeystone;
   final int score;
   final int lines;
   final GameStatus status;
@@ -83,6 +91,7 @@ class GameState {
     active: active ?? this.active,
     next: next ?? this.next,
     nextRotation: nextRotation ?? this.nextRotation,
+    nextKeystone: nextKeystone,
     score: score ?? this.score,
     lines: lines ?? this.lines,
     status: status ?? this.status,
@@ -109,18 +118,32 @@ class Game {
   /// four is worth a quarter of a four-row clear.
   static int rowScore(int rows) => rows <= 4 ? lineScores[rows] : lineScores[4] * rows ~/ 4;
 
+  /// About one stone in [keystoneOdds] is dealt with a keystone pebble.
+  static const keystoneOdds = 8;
+
+  /// Points for each pebble a keystone's column takes beyond its cleared
+  /// rows, multiplied like a row clear by the level and the chain step.
+  static const keystonePebbleScore = 50;
+
   /// Column/row nudges tried, in order, when a rotation collides.
   static const _kicks = [(0, 0), (0, -1), (0, 1), (0, -2), (0, 2), (-1, 0)];
 
   GameState start({int width = Board.columns, int height = Board.rows}) {
     final board = Board.empty(width: width, height: height);
+    final first = _bag.next();
+    final next = _bag.next();
     return GameState(
       board: board,
-      active: ActivePiece.spawn(_bag.next(), width, rotation: _randomTurn()),
-      next: _bag.next(),
+      active: ActivePiece.spawn(first, width, rotation: _randomTurn(), keystone: _dealKeystone(first)),
+      next: next,
       nextRotation: _randomTurn(),
+      nextKeystone: _dealKeystone(next),
     );
   }
+
+  /// A random pebble of [type], about one stone in [keystoneOdds]; else null.
+  int? _dealKeystone(PieceType type) =>
+      _random.nextInt(keystoneOdds) == 0 ? _random.nextInt(type.cells(0).length) : null;
 
   /// Each piece is dealt in one of its four orientations, chosen at random.
   int _randomTurn() => _random.nextInt(4);
@@ -175,23 +198,26 @@ class Game {
   /// row disappears and the pebbles above it fall into the gaps beneath
   /// them, no lower than that row; nothing else moves. If they fill more
   /// rows those clear too, as a chain, each step scoring more than the
-  /// last. The game ends when the new piece has no room to appear.
+  /// last. A keystone in a cleared row takes its whole column with it,
+  /// scoring each extra pebble. The game ends when the new piece has no room
+  /// to appear.
   GameState lock(GameState s) {
     if (s.status != GameStatus.playing) return s;
     final landed = s.board.lock(s.active);
     var board = landed;
     var firstRows = const <int>[];
+    var firstColumns = const <int>[];
     var falls = const <int>[];
     var chain = 0;
     var lines = 0;
     var points = 0;
     while (true) {
-      final (board: cleared, :rows, falls: step) = board.clearRows();
+      final (board: cleared, :rows, :columns, :keystoneCleared, falls: step) = board.clearRows();
       if (rows.isEmpty) break;
       chain++;
-      if (chain == 1) firstRows = rows;
+      if (chain == 1) (firstRows, firstColumns) = (rows, columns);
       lines += rows.length;
-      points += rowScore(rows.length) * s.level * chain;
+      points += (rowScore(rows.length) + keystoneCleared * keystonePebbleScore) * s.level * chain;
       // A pebble's total fall: this step's, plus what it fell before it.
       falls = [
         for (var i = 0; i < step.length; i++)
@@ -201,15 +227,18 @@ class Game {
       ];
       board = cleared;
     }
-    final spawned = ActivePiece.spawn(s.next, board.width, rotation: s.nextRotation);
+    final spawned = ActivePiece.spawn(s.next, board.width, rotation: s.nextRotation, keystone: s.nextKeystone);
+    final next = _bag.next();
     return GameState(
       board: board,
       active: spawned,
-      next: _bag.next(),
+      next: next,
       nextRotation: _randomTurn(),
+      nextKeystone: _dealKeystone(next),
       score: s.score + points,
       lines: s.lines + lines,
       clearedRows: firstRows,
+      clearedColumns: firstColumns,
       chain: chain,
       beforeClear: chain > 0 ? landed : null,
       falls: falls,

@@ -61,7 +61,7 @@ void main() {
 
     test('a full line disappears and the pebbles above fall into the gaps beneath them', () {
       final board = boardWith(['#.........', '.#........', '##########', '#.#.......']);
-      final (board: after, :rows, :falls) = board.clearRows();
+      final (board: after, :rows, :falls, columns: _, keystoneCleared: _) = board.clearRows();
       expect(rows, [18]);
       expect(after.at(18, 0), isNotNull, reason: 'fell two rows, through the gap at 17');
       expect(after.at(18, 1), isNotNull, reason: 'fell one row into the cleared line');
@@ -74,7 +74,7 @@ void main() {
     });
 
     test('pebbles never fall below the cleared line, even into a gap there', () {
-      final (board: after, rows: _, falls: _) = boardWith(['#.........', '##########', '.#########']).clearRows();
+      final (board: after, rows: _, falls: _, columns: _, keystoneCleared: _) = boardWith(['#.........', '##########', '.#########']).clearRows();
       expect(after.at(18, 0), isNotNull);
       expect(after.at(19, 0), isNull, reason: 'the gap below the cleared line stays open');
     });
@@ -270,6 +270,87 @@ void main() {
       final s = stateWith(boardWith(['##.....###']), ActivePiece.spawn(PieceType.pillar, 10)).copyWith(lines: 20);
       final after = game.hardDrop(s);
       expect(after.score, 100 * 3);
+    });
+  });
+
+  group('Keystones', () {
+    final game = Game(random: Random(3));
+
+    test('a keystone in a cleared row clears its whole column', () {
+      // Row 19 is full and holds a keystone in column 4, which also has
+      // pebbles above (rows 17–18) and is the only column with any.
+      final board = boardWith(['....#.....', '....#.....', '####K#####']);
+      final (board: after, :rows, :columns, :keystoneCleared, falls: _) = board.clearRows();
+      expect(rows, [19]);
+      expect(columns, [4]);
+      expect(keystoneCleared, 2, reason: 'the two pebbles above, beyond the row itself');
+      expect([for (var r = 0; r < 20; r++) for (var c = 0; c < 10; c++) after.at(r, c)].nonNulls, isEmpty);
+    });
+
+    test('the column goes top to bottom, below the cleared row too', () {
+      final board = boardWith(['#.........', '##K#######', '#.##..####']);
+      final (board: after, rows: _, :columns, :keystoneCleared, falls: _) = board.clearRows();
+      expect(columns, [2]);
+      expect(keystoneCleared, 1, reason: 'the pebble in row 19 under the keystone');
+      expect(after.at(19, 2), isNull);
+      expect(after.at(19, 0), isNotNull, reason: 'other columns keep their lower pebbles');
+      expect(after.at(18, 0), isNotNull, reason: 'and their pebbles above still fall into the gap');
+    });
+
+    test('a keystone outside the cleared rows stays put and falls with its pebble', () {
+      final board = boardWith(['...K......', '...#......', '##########']);
+      final (board: after, :columns, falls: _, rows: _, keystoneCleared: _) = board.clearRows();
+      expect(columns, isEmpty);
+      expect(after.isKeystone(18, 3), isTrue, reason: 'fell one row with its pebble');
+      expect(after.isKeystone(17, 3), isFalse);
+    });
+
+    test('a piece keeps its keystone pebble through turns and locks it in place', () {
+      // The pillar's middle pebble (index 2) is the keystone.
+      var s = stateWith(boardWith([]), const ActivePiece(PieceType.pillar, row: 5, col: 2, keystone: 2));
+      expect(s.active.keystoneCell, (row: 7, col: 4));
+      s = game.rotate(s);
+      expect(s.active.keystoneCell, (row: 7, col: 4), reason: 'the middle stays the middle');
+      s = game.rotate(game.rotate(game.rotate(game.moveLeft(s))));
+      final landed = game.hardDrop(s);
+      expect(landed.board.isKeystone(19, 3), isTrue);
+      expect(landed.board.isKeystone(19, 2), isFalse);
+    });
+
+    test('a keystone clear scores its extra pebbles and records the column', () {
+      final s = stateWith(
+        boardWith(['......#...', '......#...', '##.....###']),
+        const ActivePiece(PieceType.pillar, row: 17, col: 2, keystone: 4),
+      );
+      final after = game.lock(s);
+      expect(after.clearedRows, [19]);
+      expect(after.clearedColumns, [6]);
+      expect(after.score, 100 + 2 * Game.keystonePebbleScore);
+      expect(after.board.at(17, 6), isNull);
+      expect(game.moveLeft(after).clearedColumns, isEmpty);
+    });
+
+    test('about one stone in eight is dealt with a keystone, shown before it plays', () {
+      var s = game.start();
+      var keystones = 0;
+      for (var i = 0; i < 800; i++) {
+        final (shownType, shownKey) = (s.next, s.nextKeystone);
+        if (shownKey != null) {
+          keystones++;
+          expect(shownKey, inInclusiveRange(0, shownType.cells(0).length - 1));
+        }
+        s = game.lock(
+          GameState(
+            board: Board.empty(),
+            active: s.active,
+            next: s.next,
+            nextRotation: s.nextRotation,
+            nextKeystone: s.nextKeystone,
+          ),
+        );
+        expect((s.active.type, s.active.keystone), (shownType, shownKey), reason: 'the preview tells the truth');
+      }
+      expect(keystones, inInclusiveRange(60, 150));
     });
   });
 }

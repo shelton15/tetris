@@ -47,13 +47,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
 
   /// The state whose clear [_settle] last animated.
   GameState? _animated;
-  /// Shows "Chain ×N" briefly after falling pebbles set off further clears.
-  late final AnimationController _chainFade = AnimationController(
+  /// Shows "Keystone" or "Chain ×N" briefly after a clear that earned one.
+  late final AnimationController _calloutFade = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
     value: 1,
   );
-  int _chainShown = 0;
+  String _callout = '';
   late final AppLifecycleListener _lifecycle;
   final FocusNode _focus = FocusNode(debugLabel: 'game');
   bool _sheetOpen = false;
@@ -76,7 +76,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     _vm.removeListener(_onStateChanged);
     _lifecycle.dispose();
     _settle.dispose();
-    _chainFade.dispose();
+    _calloutFade.dispose();
     _focus.dispose();
     if (widget.viewModel == null) _vm.dispose();
     super.dispose();
@@ -87,9 +87,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (!identical(s, _animated) && s.beforeClear != null) {
       _animated = s;
       if (!MediaQuery.disableAnimationsOf(context)) _settle.forward(from: 0);
-      if (s.chain >= 2) {
-        _chainShown = s.chain;
-        _chainFade.forward(from: 0);
+      final callout = [
+        if (s.clearedColumns.isNotEmpty) 'Keystone',
+        if (s.chain >= 2) 'Chain ×${s.chain}',
+      ].join(' · ');
+      if (callout.isNotEmpty) {
+        _callout = callout;
+        _calloutFade.forward(from: 0);
       }
     }
     if (_vm.state.status == GameStatus.paused && !_sheetOpen) _showPauseSheet();
@@ -262,7 +266,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                                       ),
                                     ),
                                   ),
-                                  _ChainLabel(chain: _chainShown, fade: _chainFade),
+                                  _Callout(text: _callout, fade: _calloutFade),
                                   AnimatedSwitcher(
                                     duration: MediaQuery.disableAnimationsOf(context)
                                         ? Duration.zero
@@ -296,11 +300,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 }
 
-/// "Chain ×3", held on the upper board and then faded out as [fade] runs.
-class _ChainLabel extends StatelessWidget {
-  const _ChainLabel({required this.chain, required this.fade});
+/// "Keystone" or "Chain ×3", held on the upper board and then faded out as
+/// [fade] runs.
+class _Callout extends StatelessWidget {
+  const _Callout({required this.text, required this.fade});
 
-  final int chain;
+  final String text;
   final Animation<double> fade;
 
   @override
@@ -320,7 +325,7 @@ class _ChainLabel extends StatelessWidget {
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
-                'Chain ×$chain',
+                text,
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: theme.colorScheme.onInverseSurface,
                   fontWeight: FontWeight.w700,
@@ -392,11 +397,11 @@ class _ScoreBar extends StatelessWidget {
         _BestTarget(score: state.score, best: highScore),
         const SizedBox(width: 12),
         Semantics(
-          label: 'Next piece',
+          label: state.nextKeystone == null ? 'Next piece' : 'Next piece, with a keystone',
           child: SizedBox(
             width: 56,
             height: 28,
-            child: CustomPaint(painter: NextPiecePainter(state.next, state.nextRotation)),
+            child: CustomPaint(painter: NextPiecePainter(state.next, state.nextRotation, state.nextKeystone)),
           ),
         ),
         const SizedBox(width: 4),

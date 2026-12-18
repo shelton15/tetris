@@ -54,25 +54,64 @@ enum PieceType {
 }
 
 /// A shape placed on the board: its box's top-left corner and rotation.
+/// [keystone], when set, is the index in [PieceType.cells] of the pebble
+/// that is a keystone; it stays with that pebble as the shape turns.
 class ActivePiece {
-  const ActivePiece(this.type, {required this.row, required this.col, this.rotation = 0});
+  const ActivePiece(
+    this.type, {
+    required this.row,
+    required this.col,
+    this.rotation = 0,
+    this.keystone,
+  });
 
   /// Spawns centred horizontally at the top of a board [boardWidth] wide,
   /// turned to [rotation]. The box stays where an unturned piece's would, so
   /// a piece dealt turned looks exactly like one the player turned.
-  factory ActivePiece.spawn(PieceType type, int boardWidth, {int rotation = 0}) =>
-      ActivePiece(type, row: 0, col: (boardWidth - type.boxSize) ~/ 2, rotation: rotation);
+  factory ActivePiece.spawn(
+    PieceType type,
+    int boardWidth, {
+    int rotation = 0,
+    int? keystone,
+  }) => ActivePiece(
+    type,
+    row: 0,
+    col: (boardWidth - type.boxSize) ~/ 2,
+    rotation: rotation,
+    keystone: keystone,
+  );
 
   final PieceType type;
   final int row;
   final int col;
   final int rotation;
+  final int? keystone;
 
   /// Absolute board cells this piece covers.
-  Iterable<Cell> get cells => type.cells(rotation).map((c) => (row: row + c.row, col: col + c.col));
+  Iterable<Cell> get cells =>
+      type.cells(rotation).map((c) => (row: row + c.row, col: col + c.col));
 
-  ActivePiece moved({int dRow = 0, int dCol = 0}) =>
-      ActivePiece(type, row: row + dRow, col: col + dCol, rotation: rotation);
+  /// The board cell of the keystone pebble, if this piece has one.
+  Cell? get keystoneCell {
+    final k = keystone;
+    if (k == null) return null;
+    final c = type.cells(rotation)[k];
+    return (row: row + c.row, col: col + c.col);
+  }
 
-  ActivePiece rotated() => ActivePiece(type, row: row, col: col, rotation: (rotation + 1) % 4);
+  ActivePiece moved({int dRow = 0, int dCol = 0}) => ActivePiece(
+    type,
+    row: row + dRow,
+    col: col + dCol,
+    rotation: rotation,
+    keystone: keystone,
+  );
+
+  ActivePiece rotated() => ActivePiece(
+    type,
+    row: row,
+    col: col,
+    rotation: (rotation + 1) % 4,
+    keystone: keystone,
+  );
 }
